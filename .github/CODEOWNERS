@@ -1,0 +1,17 @@
+# 默认负责人
+* @fidstar
+
+# 内核文件：只有负责人可以批准改动
+/src/core/permissions.ts        @fidstar
+/src/core/roles.ts              @fidstar
+/src/core/moduleState.ts        @fidstar
+/src/core/nav.ts                @fidstar
+/src/types/                     @fidstar
+/src/store/                     @fidstar
+/src/api/                       @fidstar
+/src/router/                    @fidstar
+/src/components/ui/             @fidstar
+/src/styles/                    @fidstar
+/tailwind.config.js             @fidstar
+/.github/                       @fidstar
+/docs/                          @fidstar
