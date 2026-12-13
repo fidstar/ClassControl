@@ -9,7 +9,7 @@ import type { OverviewStats } from '@/types';
 import { RateBars, StatusBars, WeeklyLine } from './insights/charts';
 
 /** 卫生达标线（与宿舍模块的分数口径一致） */
-const HYGIENE_LINE = 85;
+const HYGIENE_LINE = 90;
 
 function weekNum(label: string): number {
   const match = label.match(/\d+/);
@@ -24,6 +24,7 @@ export function InsightsPage() {
   const tickets = useDataStore((s) => s.tickets);
 
   const [overview, setOverview] = useState<OverviewStats | null>(null);
+  const [overviewFailed, setOverviewFailed] = useState(false);
   const [studentCount, setStudentCount] = useState(30);
 
   useEffect(() => {
@@ -33,7 +34,9 @@ export function InsightsPage() {
       .then((data) => {
         if (alive) setOverview(data);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (alive) setOverviewFailed(true);
+      });
     api
       .listStudents()
       .then((list) => {
@@ -160,6 +163,8 @@ export function InsightsPage() {
             tone={overview.ticketResponseHours <= 8 ? 'ok' : 'danger'}
             hint="匿名评价首次回复耗时"
           />
+        ) : overviewFailed ? (
+          <StatBlock label="评价平均响应" value="—" unit="小时" hint="接口暂不可用，其余指标不受影响" />
         ) : (
           <Skeleton className="h-[92px]" />
         )}

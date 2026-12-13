@@ -110,8 +110,13 @@ export function TermTrend({ points }: { points: { label: string; value: number }
   const pad = { left: 40, right: 16, top: 18, bottom: 32 };
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
-  const min = 50;
-  const max = 100;
+  const values = points.map((point) => point.value);
+  const lowest = values.length ? Math.min(...values) : 60;
+  const highest = values.length ? Math.max(...values) : 90;
+  const min = Math.max(0, Math.floor((lowest - 5) / 10) * 10);
+  const max = Math.min(100, Math.max(min + 10, Math.ceil((highest + 5) / 10) * 10));
+  const ticks: number[] = [];
+  for (let tick = min; tick <= max; tick += 10) ticks.push(tick);
 
   const x = (index: number) =>
     pad.left + (points.length <= 1 ? innerW / 2 : (innerW / (points.length - 1)) * index);
@@ -119,7 +124,7 @@ export function TermTrend({ points }: { points: { label: string; value: number }
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="学期班级均分趋势">
-      {[50, 60, 70, 80, 90, 100].map((tick) => (
+      {ticks.map((tick) => (
         <g key={tick}>
           <line
             x1={pad.left}

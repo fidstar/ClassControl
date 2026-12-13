@@ -148,6 +148,7 @@ export function GradesPage() {
   const [examName, setExamName] = useState('期末考试');
   const [selectedId, setSelectedId] = useState('');
   const [preview, setPreview] = useState<PreviewExam | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<GradeExam | null>(null);
   const [parsing, setParsing] = useState(false);
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -318,16 +319,18 @@ export function GradesPage() {
     setSelectedId('');
   };
 
-  const removeSelected = (exam: GradeExam) => {
-    removeExam(exam.id);
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    removeExam(pendingDelete.id);
     pushAudit({
       actor: '学习委员',
       action: '删除成绩场次',
-      target: `${exam.term} ${exam.exam}`,
+      target: `${pendingDelete.term} ${pendingDelete.exam}`,
       scope: '全班',
       result: 'ok',
     });
     toast('已删除该场成绩', { tone: 'warn' });
+    setPendingDelete(null);
   };
 
   const exportCsv = () => {
@@ -617,7 +620,7 @@ export function GradesPage() {
                         <button
                           type="button"
                           aria-label="删除该场成绩"
-                          onClick={() => removeSelected(exam)}
+                          onClick={() => setPendingDelete(exam)}
                           className="text-faint transition-colors hover:text-danger"
                         >
                           <Trash2 size={14} />
@@ -795,6 +798,30 @@ export function GradesPage() {
         )}
       </Modal>
 
+      <Modal
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        title="删除这场成绩？"
+        desc="删除后只能重新导入原始文件才能恢复"
+        width={420}
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={confirmDelete}>
+              删除
+            </Button>
+          </>
+        }
+      >
+        {pendingDelete && (
+          <p className="pb-2 text-footnote leading-relaxed text-muted">
+            {pendingDelete.term} · {pendingDelete.exam}，其中 {scoredCount(pendingDelete)} 人有成绩。
+            删除只影响本机演示数据，不会同步到 Git。
+          </p>
+        )}
+      </Modal>
       {!editable && selected && (
         <p className="mt-4 text-tiny leading-relaxed text-faint">
           当前身份对成绩中心为只读：可查看班级分布、均分与及格率；导入、删除、导出与诊断仅学习委员可操作。
