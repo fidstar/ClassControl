@@ -19,11 +19,19 @@ import {
   type UnmatchedRow,
 } from './grades/store';
 
+interface InvalidScore {
+  studentNo: string;
+  name: string;
+  subject: string;
+  value: number;
+}
+
 interface PreviewExam {
   fileName: string;
   subjects: string[];
   rows: GradeRow[];
   unmatched: UnmatchedRow[];
+  invalid: InvalidScore[];
 }
 
 interface WatchItem {
@@ -40,16 +48,24 @@ interface Diagnosis {
 }
 
 function numeric(value: unknown): number | null {
-  const parsed = Number(String(value ?? '').trim());
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function rowAverage(exam: GradeExam, row: GradeRow): number {
+function rowAverage(exam: GradeExam, row: GradeRow): number | null {
   const values = exam.subjects
     .map((subject) => row.scores[subject])
     .filter((value): value is number => typeof value === 'number');
-  if (!values.length) return 0;
+  if (!values.length) return null;
   return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function scoredCount(exam: GradeExam): number {
+  return exam.rows.filter((row) =>
+    exam.subjects.some((subject) => typeof row.scores[subject] === 'number'),
+  ).length;
 }
 
 function examAverage(exam: GradeExam): number {
@@ -88,6 +104,7 @@ function buildDiagnosis(exam: GradeExam): Diagnosis {
   const weakest = sortedByAvg[sortedByAvg.length - 1];
 
   const watch: WatchItem[] = exam.rows
+    .filter((row) => exam.subjects.some((subject) => typeof row.scores[subject] === 'number'))
     .map((row) => {
       const values = exam.subjects
         .map((subject) => ({ subject, score: row.scores[subject] }))
@@ -98,7 +115,7 @@ function buildDiagnosis(exam: GradeExam): Diagnosis {
       );
       return {
         name: row.name,
-        average: rowAverage(exam, row),
+        average: rowAverage(exam, row) ?? 0,
         weakestSubject: lowest.subject,
         weakestScore: lowest.score,
       };
@@ -159,17 +176,20 @@ export function GradesPage() {
     const total = subjectStats.reduce((sum, item) => sum + item.count, 0);
     const passed = subjectStats.reduce((sum, item) => sum + (item.count * item.passRate) / 100, 0);
     const passRate = total ? (passed / total) * 100 : 0;
+    const scoredRows = selected.rows.filter((row) =>
+      selected.subjects.some((subject) => typeof row.scores[subject] === 'number'),
+    );
     const buckets = DIST_BUCKETS.map((bucket) => ({
       label: bucket.label,
-      count: selected.rows.filter((row) => {
-        const average = rowAverage(selected, row);
+      count: scoredRows.filter((row) => {
+        const average = rowAverage(selected, row) ?? 0;
         return average >= bucket.min && average <= bucket.max;
       }).length,
     }));
     const trend = [...exams]
       .sort((a, b) => a.importedAt.localeCompare(b.importedAt))
       .map((exam) => ({ label: exam.exam, value: examAverage(exam) }));
-    return { subjectStats, classAverage, passRate, buckets, trend, count: selected.rows.length };
+    return { subjectStats, classAverage, passRate, buckets, trend, count: scoredRows.length };
   }, [selected, exams]);
 
   const personal = useMemo(() => {
@@ -197,7 +217,6 @@ export function GradesPage() {
       average: rowAverage(selected, row),
     };
   }, [selected, students]);
-
   const handleFile = async (file: File) => {
     setParsing(true);
     try {
@@ -226,6 +245,7 @@ export function GradesPage() {
 
       const rows: GradeRow[] = [];
       const unmatched: UnmatchedRow[] = [];
+      const invalid: InvalidScore[] = [];
       raw.slice(1).forEach((line) => {
         const studentNo = String(line?.[noCol] ?? '').trim();
         if (!studentNo) return;
@@ -237,7 +257,12 @@ export function GradesPage() {
         const scores: Record<string, number> = {};
         subjectCols.forEach(({ subject, index }) => {
           const value = numeric(line?.[index]);
-          if (value != null) scores[subject] = value;
+          if (value == null) return;
+          if (value < 0 || value > 100) {
+            invalid.push({ studentNo, name: student.name, subject, value });
+            return;
+          }
+          scores[subject] = value;
         });
         rows.push({ studentId: student.id, studentNo, name: student.name, scores });
       });
@@ -248,6 +273,7 @@ export function GradesPage() {
         subjects: subjectCols.map((item) => item.subject),
         rows,
         unmatched,
+        invalid,
       });
     } catch (error) {
       toast('解析失败', { tone: 'danger', desc: (error as Error).message });
@@ -259,9 +285,18 @@ export function GradesPage() {
 
   const confirmImport = () => {
     if (!preview) return;
+    const cleanTerm = term.trim();
+    const cleanExam = examName.trim();
+    if (!cleanTerm || !cleanExam) {
+      toast('请先填写学期与考试场次', {
+        tone: 'warn',
+        desc: '两者共同标识一场考试，留空会让多次导入互相覆盖',
+      });
+      return;
+    }
     addExam({
-      term,
-      exam: examName,
+      term: cleanTerm,
+      exam: cleanExam,
       subjects: preview.subjects,
       source: preview.fileName,
       rows: preview.rows,
@@ -269,13 +304,15 @@ export function GradesPage() {
     pushAudit({
       actor: '学习委员',
       action: '导入成绩',
-      target: `${term} ${examName}`,
+      target: `${cleanTerm} ${cleanExam}`,
       scope: `全班 ${preview.rows.length} 人`,
       result: 'ok',
     });
     toast('成绩已入库', {
       tone: 'ok',
-      desc: `匹配 ${preview.rows.length} 人，${preview.unmatched.length} 行未匹配`,
+      desc: `匹配 ${preview.rows.length} 人，${preview.unmatched.length} 行未匹配${
+        preview.invalid.length ? `，${preview.invalid.length} 个越界值已跳过` : ''
+      }`,
     });
     setPreview(null);
     setSelectedId('');
@@ -344,7 +381,12 @@ export function GradesPage() {
         ) : (
           <div className="grid gap-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-              <StatBlock label="我的均分" value={personal.average.toFixed(1)} unit="分" hint={personal.exam.exam} />
+              <StatBlock
+                label="我的均分"
+                value={personal.average == null ? '—' : personal.average.toFixed(1)}
+                unit="分"
+                hint={personal.exam.exam}
+              />
               <StatBlock
                 label="最高科目"
                 value={personal.items.reduce((acc, item) => ((item.mine ?? 0) > (acc.mine ?? 0) ? item : acc)).subject}
@@ -469,7 +511,7 @@ export function GradesPage() {
       ) : (
         <div className="grid gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatBlock label="参考人数" value={stats.count} unit="人" hint={selected.exam} />
+            <StatBlock label="参考人数" value={stats.count} unit="人" hint="至少一科有成绩" />
             <StatBlock label="班级均分" value={stats.classAverage.toFixed(1)} unit="分" hint={selected.term} />
             <StatBlock
               label="及格率"
@@ -515,7 +557,7 @@ export function GradesPage() {
             <Card padded={false}>
               <div className="flex items-center justify-between px-5 pb-2 pt-4">
                 <h2 className="text-headline text-ink">科目明细</h2>
-                <span className="text-tiny text-faint">{selected.rows.length} 人</span>
+                <span className="text-tiny text-faint">{scoredCount(selected)} 人</span>
               </div>
               <table className="w-full text-footnote">
                 <thead className="bg-surface2 text-tiny text-faint">
@@ -568,7 +610,7 @@ export function GradesPage() {
                       >
                         <p className="truncate text-footnote text-ink">{exam.exam}</p>
                         <p className="truncate text-tiny text-faint">
-                          {exam.term} · {exam.rows.length} 人 · {new Date(exam.importedAt).toLocaleDateString('zh-CN')}
+                          {exam.term} · {scoredCount(exam)} 人 · {new Date(exam.importedAt).toLocaleDateString('zh-CN')}
                         </p>
                       </button>
                       {editable && (
@@ -637,7 +679,7 @@ export function GradesPage() {
       >
         {preview && (
           <div className="pb-2">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-panel bg-surface2 px-3 py-2">
                 <p className="text-tiny text-faint">文件</p>
                 <p className="truncate text-footnote text-ink">{preview.fileName}</p>
@@ -649,6 +691,10 @@ export function GradesPage() {
               <div className="rounded-panel bg-surface2 px-3 py-2">
                 <p className="text-tiny text-faint">未匹配</p>
                 <p className="text-footnote text-danger">{preview.unmatched.length} 行</p>
+              </div>
+              <div className="rounded-panel bg-surface2 px-3 py-2">
+                <p className="text-tiny text-faint">越界值</p>
+                <p className="text-footnote text-danger">{preview.invalid.length} 个</p>
               </div>
             </div>
             <p className="mt-3 text-footnote text-muted">识别到科目：{preview.subjects.join(' / ')}</p>
@@ -672,8 +718,33 @@ export function GradesPage() {
                 </table>
               </div>
             )}
+            {preview.invalid.length > 0 && (
+              <div className="mt-3 max-h-[180px] overflow-y-auto rounded-panel border border-line">
+                <table className="w-full text-footnote">
+                  <thead className="bg-surface2 text-tiny text-faint">
+                    <tr>
+                      <th className="px-3 py-1.5 text-left font-normal">学号</th>
+                      <th className="px-3 py-1.5 text-left font-normal">姓名</th>
+                      <th className="px-3 py-1.5 text-left font-normal">科目</th>
+                      <th className="px-3 py-1.5 text-left font-normal">原值</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.invalid.map((item) => (
+                      <tr key={`${item.studentNo}-${item.subject}`} className="border-t border-line">
+                        <td className="px-3 py-1.5 text-ink">{item.studentNo}</td>
+                        <td className="px-3 py-1.5 text-muted">{item.name || '—'}</td>
+                        <td className="px-3 py-1.5 text-muted">{item.subject}</td>
+                        <td className="px-3 py-1.5 text-danger">{item.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <p className="mt-3 text-tiny leading-relaxed text-faint">
               未匹配行不会入库；如果学号写法不同（如多了前导 0），请先在名册中统一。
+              分数超出 0–100 的格子同样不入库，会列在上方越界值里，请先核对原始表格。
             </p>
           </div>
         )}
