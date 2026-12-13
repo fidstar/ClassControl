@@ -17,6 +17,8 @@ import { WorkflowPage } from '@/pages/WorkflowPage';
 import { DormPage } from '@/pages/DormPage';
 import { TicketsPage } from '@/pages/TicketsPage';
 import { LedgerPage } from '@/pages/LedgerPage';
+import { GradesPage } from '@/pages/GradesPage';
+import { InsightsPage } from '@/pages/InsightsPage';
 import { NotFound } from '@/pages/Forbidden';
 import { BindPage } from '@/pages/BindPage';
 import { ModuleGate } from './ModuleGate';
@@ -31,6 +33,8 @@ const PAGES: Partial<Record<string, ReactNode>> = {
   dorm: <DormPage />,
   tickets: <TicketsPage />,
   ledger: <LedgerPage />,
+  grades: <GradesPage />,
+  insights: <InsightsPage />,
   settings: <RolesPage />,
   audit: <AuditPage />,
 };
