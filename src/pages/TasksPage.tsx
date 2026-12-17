@@ -1,4 +1,4 @@
-import { Plus, Search } from 'lucide-react';
+import { ListTodo, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Avatar,
@@ -178,7 +178,7 @@ export function TasksPage() {
       <div className="mt-3">
         {filtered.length === 0 ? (
           <Card className="mt-0 px-4 py-10">
-            <EmptyState icon="folder" title="暂无任务" desc={editable ? '点击右上角「新建任务」开始创建' : '没有与你相关的任务'} />
+            <EmptyState icon={<ListTodo size={20} />} title="暂无任务" desc={editable ? '点击右上角「新建任务」开始创建' : '没有与你相关的任务'} />
           </Card>
         ) : view === 'list' ? (
           <div className="grid gap-2">

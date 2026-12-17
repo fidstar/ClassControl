@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Megaphone, Pencil, RotateCcw, Send, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar, Button, Chip } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { nameOfRole } from '@/mocks/seed';
@@ -40,6 +40,15 @@ export function TaskDetail({
   const toast = useToastStore((s) => s.push);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
+  const [pendingDelete, setPendingDelete] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setPendingDelete(false);
+      setRejectOpen(false);
+      setRejectNote('');
+    }
+  }, [open]);
 
   if (!task) return null;
 
@@ -109,14 +118,16 @@ export function TaskDetail({
     toast('已升级并通知班长', { tone: 'danger' });
   };
 
-  const handleDelete = () => {
+  const confirmDelete = () => {
+    if (!task) return;
     removeTask(task.id);
     toast('任务已删除', { tone: 'warn' });
+    setPendingDelete(false);
     onClose();
     onDeleted?.();
   };
 
-  return (
+  return (<>
     <Modal
       open={open}
       onClose={onClose}
@@ -154,7 +165,7 @@ export function TaskDetail({
             </>
           )}
           {canDelete && (
-            <Button variant="danger" size="sm" onClick={handleDelete}>
+            <Button variant="danger" size="sm" onClick={() => setPendingDelete(true)}>
               <Trash2 size={14} /> 删除
             </Button>
           )}
@@ -195,7 +206,7 @@ export function TaskDetail({
         )}
 
         {task.rejectionNote && (
-          <div className="rounded-field border border-danger bg-red-50 p-3 dark:bg-red-950/30">
+          <div className="rounded-field border border-danger bg-surface2 p-3">
             <div className="mb-1 flex items-center gap-1 text-footnote text-danger">
               <RotateCcw size={12} /> 打回理由
             </div>
@@ -238,6 +249,29 @@ export function TaskDetail({
         )}
       </div>
     </Modal>
+
+    <Modal
+      open={pendingDelete}
+      onClose={() => setPendingDelete(false)}
+      title="删除这个任务？"
+      desc="删除后无法恢复"
+      width={420}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setPendingDelete(false)}>
+            取消
+          </Button>
+          <Button variant="danger" size="sm" onClick={confirmDelete}>
+            <Trash2 size={14} /> 确认删除
+          </Button>
+        </div>
+      }
+    >
+      <p className="pb-2 text-footnote leading-relaxed text-muted">
+        「{task?.title}」将被删除。删除只影响本机演示数据，不会同步到 Git。
+      </p>
+    </Modal>
+    </>
   );
 }
 
