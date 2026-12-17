@@ -314,6 +314,7 @@ function KanbanCard({ task, onClick }: { task: Task; onClick: () => void }) {
       <div className="text-subhead font-medium text-ink">{task.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         <Chip tone={TASK_PRIORITY_TONE[task.priority]}>{TASK_PRIORITY_LABEL[task.priority]}</Chip>
+        <Chip tone={TASK_STATUS_TONE[task.status]}>{TASK_STATUS_LABEL[task.status]}</Chip>
         {overdue && <Chip tone="danger">{overdueDays(task)}天</Chip>}
         {escalated && <Chip tone="danger">升级</Chip>}
       </div>

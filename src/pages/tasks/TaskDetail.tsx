@@ -193,10 +193,15 @@ export function TaskDetail({
             ['协作人', task.collaborators.join('、') || '-'],
             ['验收人', task.acceptor || '-'],
             ['截止日期', task.dueAt || '-'],
-            ['负责人头像', ''],
           ]}
-          owners={task.owners}
         />
+        {task.owners.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            {task.owners.map((name) => (
+              <Avatar key={name} name={name} size="sm" />
+            ))}
+          </div>
+        )}
 
         {task.description && (
           <div className="rounded-field border border-line bg-surface2 p-3">
@@ -275,25 +280,15 @@ export function TaskDetail({
   );
 }
 
-function MetaGrid({ rows, owners }: { rows: [string, string][]; owners: string[] }) {
+function MetaGrid({ rows }: { rows: [string, string][] }) {
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-footnote">
-      {rows.map(([label, value]) =>
-        label === '负责人头像' ? (
-          owners.length > 0 ? (
-            <div key={label} className="col-span-2 flex items-center gap-1.5">
-              {owners.map((name) => (
-                <Avatar key={name} name={name} size="sm" />
-              ))}
-            </div>
-          ) : null
-        ) : (
-          <div key={label} className="flex justify-between gap-2 border-b border-line py-1">
-            <span className="text-muted">{label}</span>
-            <span className="text-ink">{value}</span>
-          </div>
-        ),
-      )}
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-2 border-b border-line py-1">
+          <span className="text-muted">{label}</span>
+          <span className="text-ink">{value}</span>
+        </div>
+      ))}
     </div>
   );
 }
