@@ -95,6 +95,11 @@ export const useGradesStore = create<GradesState>()(
         }),
       removeExam: (id) => set((state) => ({ exams: state.exams.filter((item) => item.id !== id) })),
     }),
-    { name: 'classcontrol.grades.v1' },
+    {
+      name: 'classcontrol.grades.v1',
+      version: 1,
+      // 结构未变：直通迁移，避免 zustand 因缺少 migrate 丢弃旧数据
+      migrate: (state) => state as never,
+    },
   ),
 );

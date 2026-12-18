@@ -53,6 +53,7 @@ export function RolesPage() {
   const [infoDraft, setInfoDraft] = useState(classInfo);
   const [showPrefix, setShowPrefix] = useState(false);
   const [revealed, setRevealed] = useState<Partial<Record<RoleId, boolean>>>({});
+  const [resetOpen, setResetOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -123,6 +124,17 @@ export function RolesPage() {
     const next = [...enabledRoles, roleId];
     await applyRoles(next, '启用岗位', roleName(roleId));
     toast(`${roleName(roleId)} 已启用`, { tone: 'ok', desc: '该岗位成员现在可以访问专属模块' });
+  };
+
+  /** 清空所有 classcontrol.* 本地持久化数据，回到首次进入的种子状态 */
+  const resetDemoData = () => {
+    const keys: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith('classcontrol.')) keys.push(key);
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
+    location.reload();
   };
 
   return (
@@ -501,6 +513,48 @@ export function RolesPage() {
         内置 {ROLES.length} 个岗位，默认在岗 {DEFAULT_ENABLED_ROLES.length} 个。岗位与成员是多对多关系：一人可多岗，
         一个岗位可多人；班长岗位始终保留，防止权限锁死。
       </p>
+
+      <Card className="mt-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-headline text-ink">重置演示数据</h2>
+            <p className="mt-0.5 max-w-[52ch] text-footnote leading-relaxed text-muted">
+              清空本机保存的全部演示数据，回到最初的种子状态。只影响当前浏览器，不动仓库与线上接口。
+            </p>
+          </div>
+          <Button variant="danger" size="sm" onClick={() => setResetOpen(true)}>
+            <AlertTriangle size={14} /> 重置演示数据
+          </Button>
+        </div>
+      </Card>
+
+      <Modal
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        title="重置演示数据"
+        desc="以下本地数据会被永久删除，无法恢复"
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setResetOpen(false)}>
+              取消
+            </Button>
+            <Button variant="danger" size="sm" onClick={resetDemoData}>
+              确认清空并刷新
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-2.5 pb-2">
+          <Row label="范围" value="本浏览器 classcontrol.* 全部键" />
+          <Row label="包含" value="待办、公告、任务、成绩、点名、班费、评价、岗位配置" />
+          <div className="mt-1 flex items-start gap-2 rounded-panel bg-[rgba(255,59,48,0.1)] px-3 py-2.5">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-danger" />
+            <p className="text-tiny leading-relaxed text-ink">
+              确认后立即清空并刷新页面，未导出或未截图的内容将无法找回。
+            </p>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

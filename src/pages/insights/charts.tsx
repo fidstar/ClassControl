@@ -12,7 +12,7 @@ export function RateBars({ items }: { items: { label: string; rate: number; hint
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[rgba(120,120,128,0.16)]">
             <div
-              className="h-full rounded-full transition-[width] duration-700 ease-apple"
+              className="h-full rounded-full transition-[width] duration-500 ease-apple"
               style={{
                 width: `${Math.min(100, Math.max(0, item.rate))}%`,
                 background: item.rate >= 95 ? 'var(--ok)' : item.rate >= 85 ? 'var(--accent)' : 'var(--warn)',
@@ -95,7 +95,7 @@ export function StatusBars({ items }: { items: { label: string; count: number; c
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[rgba(120,120,128,0.16)]">
               <div
-                className="h-full rounded-full transition-[width] duration-700 ease-apple"
+                className="h-full rounded-full transition-[width] duration-500 ease-apple"
                 style={{ width: `${percent}%`, background: item.color }}
               />
             </div>

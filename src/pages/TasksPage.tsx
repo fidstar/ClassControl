@@ -51,6 +51,7 @@ export function TasksPage() {
   const currentUserName = nameOfRole(currentRole);
   const tasks = useTaskStore((s) => s.items);
   const changeStatus = useTaskStore((s) => s.changeStatus);
+  const markEscalated = useTaskStore((s) => s.markEscalated);
   const addTodo = useDataStore((s) => s.addTodo);
   const todos = useDataStore((s) => s.todos);
   const toast = useToastStore((s) => s.push);
@@ -65,6 +66,31 @@ export function TasksPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
   const [detail, setDetail] = useState<Task | null>(null);
+
+  /** 逾期满 2 天自动升级给班长，每个任务只升级一次（由 escalatedAt 兜底） */
+  useEffect(() => {
+    const targets = tasks.filter(
+      (task) => task.status !== 'done' && !task.escalatedAt && overdueDays(task) >= 2,
+    );
+    if (targets.length === 0) return;
+    targets.forEach((task) => {
+      const dup = todos.some((todo) => todo.taskId === task.id && todo.kind === 'escalate' && !todo.done);
+      if (!dup) {
+        addTodo({
+          title: `升级：${task.title}（逾期 ${overdueDays(task)} 天）`,
+          date: todayStr(),
+          ownerName: MONITOR_NAME,
+          ownerRole: 'monitor',
+          taskId: task.id,
+          kind: 'escalate',
+          sharedWith: [task.createdBy],
+          done: false,
+        });
+      }
+      markEscalated(task.id);
+    });
+    toast(`已自动升级 ${targets.length} 个逾期任务给班长`, { tone: 'danger' });
+  }, [tasks, todos, addTodo, markEscalated, toast]);
 
   /** 基础可见集合：受限角色只能看到与自己相关的任务 */
   const baseVisible = useMemo(() => {

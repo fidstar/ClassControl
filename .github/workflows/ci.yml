@@ -25,5 +25,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check nav routes
+        run: npm run check:nav
+
       - name: Build
         run: npm run build

@@ -5,6 +5,7 @@ import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
+import { useClassMetrics } from '@/store/aggregate';
 import type { OverviewStats } from '@/types';
 import { RateBars, StatusBars, WeeklyLine } from './insights/charts';
 
@@ -18,6 +19,7 @@ function weekNum(label: string): number {
 
 export function InsightsPage() {
   const currentRole = useAppStore((s) => s.currentRole);
+  const metrics = useClassMetrics();
   const rollcalls = useDataStore((s) => s.rollcalls);
   const todos = useDataStore((s) => s.todos);
   const inspections = useDataStore((s) => s.inspections);
@@ -174,6 +176,33 @@ export function InsightsPage() {
           unit="%"
           tone={hygieneRate >= 90 ? 'ok' : 'default'}
           hint={`达标线 ${HYGIENE_LINE} 分`}
+        />
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <StatBlock
+          label="公告回执完成率"
+          value={metrics.receiptRate.toFixed(0)}
+          unit="%"
+          tone={metrics.receiptRate >= 90 ? 'ok' : 'default'}
+          hint={
+            metrics.receiptTotal === 0
+              ? '暂无需要回执的公告'
+              : `${metrics.receiptTotal - metrics.receiptPending}/${metrics.receiptTotal} 条已收齐`
+          }
+        />
+        <StatBlock
+          label="逾期任务"
+          value={metrics.taskOverdue}
+          unit="项"
+          tone={metrics.taskOverdue === 0 ? 'ok' : 'danger'}
+          hint={`进行中 ${metrics.taskDoing} · 待验收 ${metrics.taskReview}`}
+        />
+        <StatBlock
+          label="最近考试均分"
+          value={metrics.gradeAvg === null ? '—' : metrics.gradeAvg.toFixed(1)}
+          unit={metrics.gradeAvg === null ? '' : '分'}
+          hint={metrics.gradeAvg === null ? '学委导入成绩后显示' : '全科平均，仅聚合值'}
         />
       </div>
 

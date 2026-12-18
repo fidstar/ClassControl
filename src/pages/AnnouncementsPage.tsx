@@ -299,7 +299,7 @@ export function AnnouncementsPage() {
                         type="button"
                         onClick={() => openEdit(a)}
                         aria-label="编辑公告"
-                        className="icon-btn h-9 w-9 text-muted transition-colors hover:text-accent"
+                        className="icon-btn h-10 w-10 text-muted transition-colors hover:text-accent"
                       >
                         <Pencil size={15} />
                       </button>
@@ -308,7 +308,7 @@ export function AnnouncementsPage() {
                           type="button"
                           onClick={() => handleDelete(a)}
                           aria-label="删除公告"
-                          className="icon-btn h-9 w-9 text-muted transition-colors hover:text-danger"
+                          className="icon-btn h-10 w-10 text-muted transition-colors hover:text-danger"
                         >
                           <Trash2 size={15} />
                         </button>

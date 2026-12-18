@@ -157,6 +157,12 @@ export interface Todo {
   date: string;
   remindAt?: string;
   ownerName: string;
+  /** 归属岗位：催办/升级等系统待办用它定位，避免依赖姓名 */
+  ownerRole?: RoleId;
+  /** 关联任务 id：系统生成的催办/升级待办用它去重 */
+  taskId?: string;
+  /** 待办来源，区分人工创建与系统派生 */
+  kind?: 'manual' | 'remind' | 'escalate';
   sharedWith: RoleId[];
   done: boolean;
 }

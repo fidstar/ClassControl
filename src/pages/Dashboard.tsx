@@ -6,6 +6,7 @@ import { useVisibleNav } from '@/hooks/useVisibleNav';
 import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
+import { useClassMetrics } from '@/store/aggregate';
 import { nameOfRole } from '@/mocks/seed';
 import type { OverviewStats } from '@/types';
 
@@ -16,13 +17,6 @@ const TIMELINE = [
   { time: '本周日', title: '宿舍卫生检查', who: '生活委员', tone: 'muted' as const },
 ];
 
-const PARTS = [
-  { id: 1, label: '地基与骨架', done: true },
-  { id: 2, label: '名册与岗位', done: false },
-  { id: 3, label: '事务闭环', done: false },
-  { id: 4, label: '数据与洞察', done: false },
-  { id: 5, label: '增强与交付', done: false },
-];
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -57,6 +51,7 @@ export function Dashboard() {
   const currentRole = useAppStore((s) => s.currentRole);
   const className = useAppStore((s) => s.className);
   const groups = useVisibleNav();
+  const metrics = useClassMetrics();
   const [stats, setStats] = useState<OverviewStats | null>(null);
 
   useEffect(() => {
@@ -85,7 +80,7 @@ export function Dashboard() {
         desc={`${className} · 当前以「${roleName(currentRole)}」身份查看，所有卡片与入口均按该岗位权限装配。`}
         actions={
           <Chip tone="ok">
-            <CheckCircle2 size={12} /> 第一部分已就绪
+            <CheckCircle2 size={12} /> 数据实时同步
           </Chip>
         }
       />
@@ -194,33 +189,42 @@ export function Dashboard() {
 
         <Card>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-headline text-ink">构建进度</h2>
-            <span className="text-tiny text-faint">5 个部分</span>
+            <h2 className="text-headline text-ink">班级事务</h2>
+            <span className="text-tiny text-faint">实时</span>
           </div>
           <div className="grid gap-2">
-            {PARTS.map((part) => (
-              <div
-                key={part.id}
-                className="flex items-center gap-2.5 rounded-[10px] px-2 py-1.5"
-                style={{ opacity: part.done ? 1 : 0.62 }}
-              >
-                <span
-                  className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold ${
-                    part.done ? 'bg-ok text-white' : 'bg-[rgba(120,120,128,0.16)] text-muted'
-                  }`}
-                >
-                  {part.done ? <CheckCircle2 size={13} /> : part.id}
-                </span>
-                <span className="flex-1 text-footnote text-ink">{part.label}</span>
-                {part.done && <span className="text-tiny text-ok">完成</span>}
+            {[
+              { label: '待回执公告', value: metrics.receiptPending, unit: '条' },
+              { label: '进行中任务', value: metrics.taskDoing, unit: '项' },
+              { label: '逾期任务', value: metrics.taskOverdue, unit: '项' },
+              { label: '我的待办', value: metrics.myTodoCount, unit: '项' },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center gap-2.5 rounded-[10px] px-2 py-1.5">
+                <span className="flex-1 text-footnote text-ink">{row.label}</span>
+                <span className="text-subhead font-semibold tabular-nums text-ink">{row.value}</span>
+                <span className="w-4 text-tiny text-faint">{row.unit}</span>
               </div>
             ))}
           </div>
-          <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-            <Avatar name="演示账号" size="sm" />
-            <p className="text-tiny leading-relaxed text-muted">
-              当前为骨架版本：导航、权限、侧边栏装配与设计系统已可用，业务模块将按部分逐步填充。
-            </p>
+          <div className="mt-3 border-t border-line pt-3">
+            {metrics.myTodoTitles.length > 0 ? (
+              <ul className="grid gap-1.5">
+                {metrics.myTodoTitles.map((title) => (
+                  <li key={title} className="flex items-start gap-2 text-tiny leading-relaxed text-muted">
+                    <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                    <span className="line-clamp-1">{title}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-tiny leading-relaxed text-muted">当前身份没有待处理事项，可以去名册或公告看看。</p>
+            )}
+            <Link
+              to="/todos"
+              className="mt-2 inline-flex items-center gap-1 text-tiny font-medium text-accent"
+            >
+              打开待办清单 <ArrowRight size={12} />
+            </Link>
           </div>
         </Card>
       </div>

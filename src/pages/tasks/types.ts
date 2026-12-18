@@ -40,6 +40,8 @@ export interface Task {
   acceptedAt?: string;
   /** 验收打回理由 */
   rejectionNote?: string;
+  /** 自动升级时间：逾期超过阈值后只升级一次 */
+  escalatedAt?: string;
 }
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {

@@ -144,6 +144,8 @@ interface TaskState {
   rejectReview: (id: string, note: string) => void;
   /** 仅负责人/发起人可重命名等编辑时复用 */
   setPriority: (id: string, priority: TaskPriority) => void;
+  /** 记录自动升级时间，避免重复升级 */
+  markEscalated: (id: string) => void;
 }
 
 export const useTaskStore = create<TaskState>()(
@@ -208,7 +210,19 @@ export const useTaskStore = create<TaskState>()(
         set((state) => ({
           items: state.items.map((task) => (task.id === id ? { ...task, priority, updatedAt: nowIso() } : task)),
         })),
+
+      markEscalated: (id) =>
+        set((state) => ({
+          items: state.items.map((task) =>
+            task.id === id ? { ...task, escalatedAt: nowIso() } : task,
+          ),
+        })),
     }),
-    { name: 'classcontrol.tasks.v1' },
+    {
+      name: 'classcontrol.tasks.v1',
+      version: 1,
+      // 新增 escalatedAt 为可选字段，旧数据可直接沿用
+      migrate: (state) => state as never,
+    },
   ),
 );

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 export function Modal({
@@ -19,10 +19,33 @@ export function Modal({
   footer?: ReactNode;
   width?: number;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return undefined;
+    const previous = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      // 焦点陷阱：Tab 只在弹窗内循环，避免键盘用户跑到背后的页面
+      const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -30,6 +53,7 @@ export function Modal({
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
+      previous?.focus?.();
     };
   }, [open, onClose]);
 
@@ -42,10 +66,12 @@ export function Modal({
       role="presentation"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-sheet w-full overflow-hidden rounded-card bg-surface shadow-lg"
+        className="animate-sheet w-full overflow-hidden rounded-card bg-surface shadow-lg outline-none"
         style={{ maxWidth: width }}
         onClick={(event) => event.stopPropagation()}
       >
@@ -58,7 +84,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="icon-btn h-8 w-8 shrink-0 border-transparent bg-[rgba(120,120,128,0.12)]"
+            className="icon-btn h-10 w-10 shrink-0 border-transparent bg-[rgba(120,120,128,0.12)]"
           >
             <X size={15} />
           </button>

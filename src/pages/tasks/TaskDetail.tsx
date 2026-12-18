@@ -87,13 +87,15 @@ export function TaskDetail({
     let created = 0;
     owners.forEach((owner) => {
       const dup = todos.some(
-        (todo) => todo.title.includes(`催办：${task.title}`) && todo.ownerName === owner && !todo.done,
+        (todo) => todo.taskId === task.id && todo.kind === 'remind' && todo.ownerName === owner && !todo.done,
       );
       if (dup) return;
       addTodo({
         title: `催办：${task.title}`,
         date: todayStr(),
         ownerName: owner,
+        taskId: task.id,
+        kind: 'remind',
         sharedWith: [task.createdBy],
         done: false,
       });
@@ -103,14 +105,15 @@ export function TaskDetail({
   };
 
   const handleEscalate = () => {
-    const dup = todos.some(
-      (todo) => todo.title.includes(`升级：${task.title}`) && todo.ownerName === MONITOR_NAME && !todo.done,
-    );
+    const dup = todos.some((todo) => todo.taskId === task.id && todo.kind === 'escalate' && !todo.done);
     if (!dup) {
       addTodo({
         title: `升级：${task.title}（逾期 ${overdueDays(task)} 天）`,
         date: todayStr(),
         ownerName: MONITOR_NAME,
+        ownerRole: 'monitor',
+        taskId: task.id,
+        kind: 'escalate',
         sharedWith: [task.createdBy],
         done: false,
       });

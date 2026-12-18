@@ -1,4 +1,10 @@
-const SERIES_COLORS = ['#0071E3', '#34C759', '#FF9500', '#BF5AF2', '#0EA5A0'];
+const SERIES_COLORS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+];
 
 /** 分数分布柱状图 */
 export function DistributionChart({ buckets }: { buckets: { label: string; count: number }[] }) {
@@ -90,7 +96,7 @@ export function SubjectAvgBars({
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[rgba(120,120,128,0.16)]">
             <div
-              className="h-full rounded-full transition-[width] duration-700 ease-apple"
+              className="h-full rounded-full transition-[width] duration-500 ease-apple"
               style={{
                 width: `${Math.min(100, item.average)}%`,
                 background: SERIES_COLORS[index % SERIES_COLORS.length],

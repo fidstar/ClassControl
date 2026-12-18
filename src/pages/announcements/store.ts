@@ -126,6 +126,11 @@ export const useAnnouncementStore = create<AnnouncementState>()(
           ),
         })),
     }),
-    { name: 'classcontrol.announcements.v1' },
+    {
+      name: 'classcontrol.announcements.v1',
+      version: 1,
+      // 结构未变：直通迁移，避免 zustand 因缺少 migrate 丢弃旧数据
+      migrate: (state) => state as never,
+    },
   ),
 );
