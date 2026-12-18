@@ -24,6 +24,12 @@
   --ok: #34c759;
   --warn: #ff9500;
   --danger: #ff3b30;
+  /* 图表序列色：与语义色分离，暗色下单独校正对比度 */
+  --chart-1: #0071e3;
+  --chart-2: #34c759;
+  --chart-3: #ff9500;
+  --chart-4: #bf5af2;
+  --chart-5: #0ea5a0;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 12px 40px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 40px 100px rgba(0, 0, 0, 0.16);
@@ -49,6 +55,11 @@
   --ok: #30d158;
   --warn: #ff9f0a;
   --danger: #ff453a;
+  --chart-1: #2997ff;
+  --chart-2: #30d158;
+  --chart-3: #ff9f0a;
+  --chart-4: #bf5af2;
+  --chart-5: #40c8c1;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 12px 40px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 40px 100px rgba(0, 0, 0, 0.7);

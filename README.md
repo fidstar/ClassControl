@@ -26,8 +26,11 @@ npm run preview    # 预览构建产物
 | 串联工作流（班委发起 + 班长审核 + 免审核） | ✅ |
 | 宿舍与卫生（Excel 解析 + 学期折线图 + 公示归档） | ✅ |
 | 班费与物资 / 匿名评价 | ✅ |
-| 通知公告 / 任务中心 / 成绩中心 / 数据看板 | 🚧 骨架（权限已生效） |
+| 通知公告 / 任务中心 / 成绩中心 / 数据看板 | ✅ |
 | AI 多模型配置 / Git 数据同步 | 🚧 规划中 |
+
+当前构建命令：`npm run build`（内含 `tsc --noEmit` 类型检查 + `vite build` 生产打包），产物在 `dist/`。
+CI 见 `.github/workflows/ci.yml`：PR 推送到 `main` / `dev` 时自动依次执行 `npm run typecheck`、`npm run check:nav`（导航 ↔ 路由一致性）、`npm run build`，任一失败即阻断合并。
 
 ## 技术栈
 
