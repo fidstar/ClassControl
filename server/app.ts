@@ -134,6 +134,14 @@ async function storageOf(record: ClassRecord, deps: Deps): Promise<GiteeConfig |
   }
 }
 
+function hasControlOrSpace(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || /\s/.test(value[index])) return true;
+  }
+  return false;
+}
+
 function sanitizeStorage(body: Partial<GiteeConfig> | null): GiteeConfig | { error: string } {
   if (!body) return { error: '配置不能为空' };
   const owner = String(body.owner ?? '').trim();
@@ -144,7 +152,11 @@ function sanitizeStorage(body: Partial<GiteeConfig> | null): GiteeConfig | { err
   if (!owner || !repo) return { error: '请填写仓库拥有者与仓库名' };
   if (!token) return { error: '请填写 Gitee 私人令牌' };
   if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) return { error: '仓库拥有者或仓库名不合法' };
+  if (owner.length > 64 || repo.length > 100) return { error: '仓库拥有者或仓库名过长' };
+  if (branch.length > 100 || hasControlOrSpace(branch)) return { error: '分支名称不合法' };
+  if (path.length > 200 || hasControlOrSpace(path) || path.includes('\\')) return { error: '数据文件路径不合法' };
   if (path.startsWith('/') || path.includes('..')) return { error: '数据文件路径不合法' };
+  if (token.length > 400) return { error: '令牌过长' };
   return { owner, repo, branch, path, token };
 }
 
@@ -405,6 +417,10 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       }
 
       const merged = mergeSnapshot(currentData, body.data, body.changed ?? []);
+      // 合并后可能比本次提交更大，同样要守住 Gitee 1MB 读取上限
+      if (JSON.stringify(merged).length > 900_000) {
+        return fail('TOO_LARGE', '合并后的数据超过 900KB，请清理历史记录后再同步', 413);
+      }
       const revision = currentRevision + 1;
 
       if (isLocalStorage(storage, deps)) {
@@ -481,8 +497,8 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       if (!auth.record.storage) return fail('STORAGE_REQUIRED', '班长尚未完成 Gitee 存储配置', 409);
       const body = await readBody<AiRequest>(request);
       if (!body) return fail('BAD_REQUEST', '参数格式错误');
-      if (!body.apiKey) return fail('BAD_REQUEST', '请先填写 API Key');
-      if (!body.model) return fail('BAD_REQUEST', '请先选择模型');
+      if (typeof body.apiKey !== 'string' || !body.apiKey) return fail('BAD_REQUEST', '请先填写 API Key');
+      if (typeof body.model !== 'string' || !body.model) return fail('BAD_REQUEST', '请先选择模型');
       if (!Array.isArray(body.messages) || body.messages.length === 0) {
         return fail('BAD_REQUEST', '缺少对话内容');
       }
@@ -551,7 +567,9 @@ function isPrivateHost(hostname: string): boolean {
 }
 
 function validateAiRequest(body: AiRequest): string | null {
+  if (typeof body.provider !== 'string') return '未知的模型厂商，请填写接口地址';
   if (!PROVIDER_BASE[body.provider] && !body.baseUrl) return '未知的模型厂商，请填写接口地址';
+  if (body.baseUrl !== undefined && typeof body.baseUrl !== 'string') return '接口地址格式不正确';
   if (body.baseUrl) {
     let parsed: URL;
     try {
@@ -563,11 +581,17 @@ function validateAiRequest(body: AiRequest): string | null {
     if (isPrivateHost(parsed.hostname)) return '接口地址不能指向内网或本机';
   }
   if (body.apiKey.length > 400) return 'API Key 过长';
+  if (body.model.length > 200) return '模型名称过长';
+  if (body.system !== undefined && typeof body.system !== 'string') return '提示词格式错误';
   if (body.system && body.system.length > MAX_MESSAGE_CHARS) return '提示词过长';
+  if (body.thinking !== undefined && !['off', 'low', 'medium', 'high'].includes(body.thinking)) {
+    return '思考强度参数不正确';
+  }
   if (body.messages.length > MAX_MESSAGES) return `对话轮次过多（上限 ${MAX_MESSAGES} 条）`;
   let total = 0;
   for (const message of body.messages) {
-    if (typeof message?.content !== 'string') return '对话内容格式错误';
+    if (!message || typeof message.content !== 'string') return '对话内容格式错误';
+    if (message.role !== 'user' && message.role !== 'assistant') return '对话角色不正确';
     if (message.content.length > MAX_MESSAGE_CHARS) return '单条对话内容过长';
     total += message.content.length;
   }

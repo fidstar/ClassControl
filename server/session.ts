@@ -49,7 +49,7 @@ export async function verifySession(token: string, secret: string): Promise<Sess
   try {
     const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(body))) as SessionPayload;
     if (!payload.classId || !payload.roleId) return null;
-    if (payload.exp && payload.exp < Date.now()) return null;
+    if (typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
     return payload;
   } catch {
     return null;

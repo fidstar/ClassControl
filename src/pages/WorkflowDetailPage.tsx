@@ -130,6 +130,7 @@ export function WorkflowDetailPage() {
   };
 
   const nearestDays = daysUntil(summary?.nearest);
+  const activeNodeId = run.nodes.find((node) => node.status !== 'done')?.id;
 
   return (
     <div className="animate-rise">
@@ -184,7 +185,11 @@ export function WorkflowDetailPage() {
           <div className="grid gap-2">
             {run.nodes.map((node, index) => {
               const overdue = isOverdue(node.dueAt, node.status);
-              const canComplete = node.status !== 'done' && (node.ownerRole === currentRole || currentRole === 'monitor');
+              // 只有运行中的流程、且轮到当前节点时，负责岗位或班长才能标记完成
+              const canComplete =
+                run.status === 'running' &&
+                node.id === activeNodeId &&
+                (node.ownerRole === currentRole || currentRole === 'monitor');
               return (
                 <div
                   key={node.id}
@@ -363,7 +368,7 @@ export function WorkflowDetailPage() {
             <h2 className="text-headline text-ink">谁能改这个流程</h2>
             <p className="mt-2 text-footnote leading-relaxed text-muted">
               班长与团支书可调整节点顺序、负责人与截止时间；团支书发起的流程仍需班长审核后运行。
-              其他班委只能看到自己负责的节点，并在完成后标记。
+              其他班委可查看流程，轮到当前节点时由负责岗位（或班长）标记完成。
             </p>
           </Card>
         </div>

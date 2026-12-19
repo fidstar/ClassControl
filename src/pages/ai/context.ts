@@ -3,19 +3,13 @@ import { useGradesStore } from '@/pages/grades/store';
 import { useTaskStore } from '@/pages/tasks/store';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
+import { daysFromToday, todayIso } from '@/core/date';
 import { roleName } from '@/core/roles';
 import type { AiModuleKey } from '@/store/aiStore';
 
-function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
 function overdueDays(dueAt: string): number {
-  const due = new Date(`${dueAt}T00:00:00`).getTime();
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return Math.max(0, Math.floor((start - due) / 86_400_000));
+  const diff = daysFromToday(dueAt);
+  return diff === null ? 0 : Math.max(0, -diff);
 }
 
 /** 把当前模块的聚合数据压成一段 JSON，供模型理解现状（不含个人明细） */
@@ -27,7 +21,7 @@ export function buildModuleContext(module: AiModuleKey): string {
   const exams = useGradesStore.getState().exams;
 
   const base = {
-    日期: today(),
+    日期: todayIso(),
     班级: app.classInfo.className || app.className,
     学期: app.classInfo.term || app.term,
     当前岗位: roleName(app.currentRole),
@@ -46,7 +40,7 @@ export function buildModuleContext(module: AiModuleKey): string {
           日期: todo.date,
           完成: todo.done,
         })),
-        待办示例日期: today(),
+        待办示例日期: todayIso(),
       });
     case 'tasks':
       return JSON.stringify({

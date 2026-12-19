@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-/** 成绩明细：只落在本页自己的数据层，不进入 src/store，也不进 Git 同步范围 */
+/** 成绩明细：落在本页自己的数据层，随班级快照同步到班长配置的数据仓库，不进入代码仓库 */
 export interface GradeRow {
   studentId: string;
   studentNo: string;

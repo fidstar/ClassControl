@@ -24,11 +24,14 @@ export function InsightsPage() {
 
   const attendanceItems = useMemo(
     () =>
-      rollcalls.map((task) => ({
-        label: task.name,
-        rate: studentCount ? ((studentCount - task.dimmed.length) / studentCount) * 100 : 0,
-        hint: `${Math.max(0, studentCount - task.dimmed.length)}/${studentCount} 人已点`,
-      })),
+      rollcalls.map((task) => {
+        const absent = Math.min(task.dimmed.length, studentCount);
+        return {
+          label: task.name,
+          rate: studentCount ? ((studentCount - absent) / studentCount) * 100 : 0,
+          hint: `${studentCount - absent}/${studentCount} 人已点`,
+        };
+      }),
     [rollcalls, studentCount],
   );
 

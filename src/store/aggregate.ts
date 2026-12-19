@@ -5,6 +5,7 @@ import { useAnnouncementStore } from '@/pages/announcements/store';
 import { useTaskStore } from '@/pages/tasks/store';
 import { useGradesStore } from '@/pages/grades/store';
 import { isScheduled, audienceForScope } from '@/pages/announcements/helpers';
+import { daysFromToday } from '@/core/date';
 import { rosterName } from '@/core/roster';
 import type { RoleId } from '@/types';
 
@@ -30,7 +31,7 @@ export interface ClassMetrics {
   taskOverdue: number;
   taskDoneRate: number;
   /** 当前身份的可办待办数 */
-  myTodoCount: number
+  myTodoCount: number;
   myTodoTitles: string[];
   /** 全班未完成待办数 */
   openTodoCount: number;
@@ -50,16 +51,9 @@ function isTaskOverdue(dueAt: string): boolean {
   return new Date(`${dueAt}T23:59:59`).getTime() < Date.now();
 }
 
-/** 与今天的自然日差值：0 今天、1 明天、负数已逾期 */
-function dayDiff(dueAt: string): number {
-  const due = new Date(`${dueAt}T00:00:00`).getTime();
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return Math.round((due - today) / 86400000);
-}
-
 function dueLabel(dueAt: string): string {
-  const diff = dayDiff(dueAt);
+  const diff = daysFromToday(dueAt);
+  if (diff === null) return dueAt;
   if (diff === 0) return '今天截止';
   if (diff === 1) return '明天截止';
   if (diff > 1) return `${diff} 天后截止`;
@@ -122,12 +116,15 @@ export function useClassMetrics(): ClassMetrics {
     const receiptTotal = published.length;
     const receiptPending = unreadAnnouncements;
 
-    const attendanceRate = rollcalls.length
-      ? rollcalls.reduce((sum, task) => {
-          const total = students.length || 1;
-          return sum + ((total - task.dimmed.length) / total) * 100;
-        }, 0) / rollcalls.length
-      : 0;
+    const rosterIds = new Set(students.map((student) => student.id));
+    const attendanceRate =
+      rollcalls.length && students.length
+        ? rollcalls.reduce((sum, task) => {
+            // 只统计仍在当前名册里的未到人员，避免换名册后出勤率出现负数
+            const absent = task.dimmed.filter((id) => rosterIds.has(id)).length;
+            return sum + ((students.length - absent) / students.length) * 100;
+          }, 0) / rollcalls.length
+        : 0;
 
     const replied = tickets.filter((ticket) => ticket.repliedAt);
     const ticketResponseHours = replied.length

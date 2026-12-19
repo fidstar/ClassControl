@@ -1,6 +1,8 @@
 import { ArrowRight, CalendarClock, CheckCircle2, Sparkles, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button, Card, Chip, PageHeader, StatBlock } from '@/components/ui/primitives';import { useVisibleNav } from '@/hooks/useVisibleNav';
+import { Button, Card, Chip, PageHeader, StatBlock } from '@/components/ui/primitives';
+import { useVisibleNav } from '@/hooks/useVisibleNav';
+import { canEdit, canView } from '@/core/permissions';
 import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useClassMetrics } from '@/store/aggregate';
@@ -45,6 +47,8 @@ export function Dashboard() {
     .flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })))
     .filter((item) => item.module !== 'dashboard')
     .slice(0, 6);
+  const canManageSettings = canView('settings', currentRole);
+  const canImportRoster = canEdit('students', currentRole);
 
   return (
     <div className="animate-rise">
@@ -70,7 +74,7 @@ export function Dashboard() {
               <p className="text-footnote text-muted">导入后，岗位、点名、成绩与档案会自动按名册匹配。</p>
             </div>
             <Link to="/students">
-              <Button size="sm">导入名册</Button>
+              <Button size="sm">{canImportRoster ? '导入名册' : '查看名册'}</Button>
             </Link>
           </div>
         </Card>
@@ -90,9 +94,11 @@ export function Dashboard() {
               <h2 className="text-headline text-ink">我的工作区</h2>
               <p className="mt-0.5 text-footnote text-muted">按「{roleName(currentRole)}」权限装配</p>
             </div>
-            <Link to="/settings" className="text-footnote text-accent hover:underline">
-              权限说明
-            </Link>
+            {canManageSettings && (
+              <Link to="/settings" className="text-footnote text-accent hover:underline">
+                权限说明
+              </Link>
+            )}
           </div>
 
           {shortcuts.length === 0 ? (
