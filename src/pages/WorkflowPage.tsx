@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import type { WorkflowNodeRun } from '@/store/dataStore';
@@ -420,24 +421,17 @@ export function WorkflowPage() {
                     )}
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    <select
+                    <Select
                       value={draft.ownerRole}
-                      onChange={(event) =>
+                      options={roleOptions.map((role) => ({ value: role, label: roleName(role) }))}
+                      onChange={(role) =>
                         setDrafts((list) =>
-                          list.map((item) =>
-                            item.key === draft.key ? { ...item, ownerRole: event.target.value as RoleId } : item,
-                          ),
+                          list.map((item) => (item.key === draft.key ? { ...item, ownerRole: role } : item)),
                         )
                       }
-                      aria-label="负责班委"
-                      className="h-9 w-full rounded-field border border-line bg-surface px-2 text-footnote text-ink outline-none focus:border-accent"
-                    >
-                      {roleOptions.map((role) => (
-                        <option key={role} value={role}>
-                          {roleName(role)}
-                        </option>
-                      ))}
-                    </select>
+                      size="sm"
+                      ariaLabel="负责班委"
+                    />
                     <input
                       type="date"
                       value={draft.dueAt}

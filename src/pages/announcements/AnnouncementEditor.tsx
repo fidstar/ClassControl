@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import { Button, Segmented, Switch } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { useDataStore } from '@/store/dataStore';
 import { ROLES, roleName } from '@/core/roles';
 import type { Announcement, AnnouncementAttachment, AnnouncementScope } from './types';
@@ -193,17 +194,12 @@ export function AnnouncementEditor({ open, initial, onClose, onSave }: Announcem
             className="mb-2"
           />
           {draft.scope !== 'class' && (
-            <select
+            <Select
               value={draft.scopeTarget}
-              onChange={(e) => setDraft({ ...draft, scopeTarget: e.target.value })}
-              className={FIELD_CLASS}
-            >
-              {targetOptions.map((v) => (
-                <option key={v} value={v}>
-                  {targetLabel(v)}
-                </option>
-              ))}
-            </select>
+              options={targetOptions.map((value) => ({ value, label: targetLabel(value) }))}
+              onChange={(value) => setDraft({ ...draft, scopeTarget: value })}
+              ariaLabel="可见范围对象"
+            />
           )}
         </div>
 

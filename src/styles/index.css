@@ -197,10 +197,8 @@ a {
     border-color: var(--line-strong);
   }
 
-  /* 节点图画布：深色网格背景，对齐蓝图编辑器的视觉 */
+  /* 节点图画布：深色网格背景，对齐蓝图编辑器的视觉；尺寸固定，内容由缩放/平移控制 */
   .node-canvas {
-    min-height: 320px;
-    max-height: 64vh;
     background-color: #1d1f24;
     background-image:
       linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
@@ -208,7 +206,7 @@ a {
       linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
     background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
-    background-position: -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+    background-position: 0 0, 0 0, 0 0, 0 0;
   }
 
   .btn {

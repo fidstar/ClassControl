@@ -1,8 +1,9 @@
-import { Check, ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, GripVertical, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Button, Chip } from '@/components/ui/primitives';
+import { Select } from '@/components/ui/Select';
 import { roleName } from '@/core/roles';
 import type { RoleId } from '@/types';
 import type { WorkflowNodeRun } from '@/store/dataStore';
@@ -16,8 +17,15 @@ const GAP_X = 306;
 const GAP_Y = 96;
 const PAD_X = 40;
 const PAD_Y = 36;
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 2;
 
 type Point = { x: number; y: number };
+interface View {
+  zoom: number;
+  x: number;
+  y: number;
+}
 
 /** 未手动拖拽过的节点按序号自动排布成折线，避免全部堆在左上角 */
 function autoLayout(index: number): Point {
@@ -34,7 +42,7 @@ function positionOf(node: WorkflowNodeRun, index: number): Point {
   };
 }
 
-/** UE4 蓝图风格的三次贝塞尔连线 */
+/** 蓝图风格的三次贝塞尔连线 */
 function wirePath(from: Point, to: Point): string {
   const dx = Math.max(70, Math.abs(to.x - from.x) / 2);
   return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
@@ -70,6 +78,8 @@ export function NodeCanvas({
   const [dragging, setDragging] = useState<{ id: string; origin: Point; pointer: Point } | null>(null);
   /** 拖拽过程中的临时坐标：只在指针松开时写回 store，避免高频状态同步 */
   const [preview, setPreview] = useState<Record<string, Point>>({});
+  const [view, setView] = useState<View>({ zoom: 1, x: 24, y: 16 });
+  const [panning, setPanning] = useState<{ pointer: Point; origin: Point } | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
 
   const positions = useMemo(() => {
@@ -81,10 +91,45 @@ export function NodeCanvas({
   }, [nodes, preview]);
 
   const width = Math.max(560, ...nodes.map((node) => positions[node.id].x + NODE_W + PAD_X));
-  const height = Math.max(320, ...nodes.map((node) => positions[node.id].y + NODE_H + PAD_Y));
+  const height = Math.max(360, ...nodes.map((node) => positions[node.id].y + NODE_H + PAD_Y));
+
+  // 滚轮缩放：以指针为锚点缩放内部视图，滚轮不再带动整页滚动
+  useEffect(() => {
+    const element = surfaceRef.current;
+    if (!element) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      setView((prev) => {
+        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prev.zoom * factor));
+        const ratio = zoom / prev.zoom;
+        return { zoom, x: px - (px - prev.x) * ratio, y: py - (py - prev.y) * ratio };
+      });
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const zoomBy = (factor: number) => {
+    setView((prev) => {
+      const element = surfaceRef.current;
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prev.zoom * factor));
+      if (!element) return { ...prev, zoom };
+      const ratio = zoom / prev.zoom;
+      const cx = element.clientWidth / 2;
+      const cy = element.clientHeight / 2;
+      return { zoom, x: cx - (cx - prev.x) * ratio, y: cy - (cy - prev.y) * ratio };
+    });
+  };
+
+  const resetView = () => setView({ zoom: 1, x: 24, y: 16 });
 
   const startDrag = (event: ReactPointerEvent, node: WorkflowNodeRun) => {
     if (!canBuild) return;
+    event.stopPropagation();
     const point = positions[node.id];
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging({ id: node.id, origin: point, pointer: { x: event.clientX, y: event.clientY } });
@@ -93,8 +138,8 @@ export function NodeCanvas({
   const onPointerMove = (event: ReactPointerEvent) => {
     if (!dragging) return;
     const next = {
-      x: Math.max(8, dragging.origin.x + (event.clientX - dragging.pointer.x)),
-      y: Math.max(8, dragging.origin.y + (event.clientY - dragging.pointer.y)),
+      x: Math.max(8, dragging.origin.x + (event.clientX - dragging.pointer.x) / view.zoom),
+      y: Math.max(8, dragging.origin.y + (event.clientY - dragging.pointer.y) / view.zoom),
     };
     setPreview((prev) => ({ ...prev, [dragging.id]: next }));
   };
@@ -111,39 +156,102 @@ export function NodeCanvas({
     });
   };
 
+  /* 空白处按住拖动 = 平移视图 */
+  const startPan = (event: ReactPointerEvent) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setPanning({ pointer: { x: event.clientX, y: event.clientY }, origin: { x: view.x, y: view.y } });
+  };
+
+  const onPanMove = (event: ReactPointerEvent) => {
+    if (!panning) return;
+    setView((prev) => ({
+      ...prev,
+      x: panning.origin.x + (event.clientX - panning.pointer.x),
+      y: panning.origin.y + (event.clientY - panning.pointer.y),
+    }));
+  };
+
+  const gridStyle = {
+    backgroundSize: `${80 * view.zoom}px ${80 * view.zoom}px, ${80 * view.zoom}px ${80 * view.zoom}px, ${16 * view.zoom}px ${16 * view.zoom}px, ${16 * view.zoom}px ${16 * view.zoom}px`,
+    backgroundPosition: `${view.x}px ${view.y}px, ${view.x}px ${view.y}px, ${view.x}px ${view.y}px, ${view.x}px ${view.y}px`,
+  };
+
   return (
     <div className="overflow-hidden rounded-panel border border-line">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface2 px-3 py-2">
         <span className="text-tiny text-faint">
-          {canBuild ? '按住节点标题拖动位置 · 连线表示执行顺序' : '流程节点图（只读）'}
+          {canBuild ? '拖动标题移动节点 · 空白处拖动平移 · 滚轮缩放' : '流程节点图（只读，可拖动平移与缩放）'}
         </span>
-        {canBuild && (
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" variant="quiet" onClick={onAutoLayout}>
-              自动排列
-            </Button>
-            <Button size="sm" variant="ghost" onClick={onAppend}>
-              <Plus size={13} /> 添加节点
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="缩小"
+            onClick={() => zoomBy(1 / 1.2)}
+            className="grid h-7 w-7 place-items-center rounded-[7px] border border-line text-faint transition-colors hover:text-ink"
+          >
+            <Minus size={12} />
+          </button>
+          <span className="w-[42px] text-center text-tiny tabular-nums text-muted">
+            {Math.round(view.zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="放大"
+            onClick={() => zoomBy(1.2)}
+            className="grid h-7 w-7 place-items-center rounded-[7px] border border-line text-faint transition-colors hover:text-ink"
+          >
+            <Plus size={12} />
+          </button>
+          <button
+            type="button"
+            aria-label="复位视图"
+            onClick={resetView}
+            className="grid h-7 w-7 place-items-center rounded-[7px] border border-line text-faint transition-colors hover:text-ink"
+          >
+            <RotateCcw size={12} />
+          </button>
+          {canBuild && (
+            <>
+              <Button size="sm" variant="quiet" onClick={onAutoLayout}>
+                自动排列
+              </Button>
+              <Button size="sm" variant="ghost" onClick={onAppend}>
+                <Plus size={13} /> 添加节点
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div ref={surfaceRef} className="node-canvas overflow-auto">
-        <div className="relative" style={{ width, height }}>
+      <div
+        ref={surfaceRef}
+        className={clsx(
+          'node-canvas relative h-[420px] touch-none overflow-hidden sm:h-[520px]',
+          panning ? 'cursor-grabbing' : 'cursor-grab',
+        )}
+        style={gridStyle}
+        onPointerDown={startPan}
+        onPointerMove={onPanMove}
+        onPointerUp={() => setPanning(null)}
+        onPointerCancel={() => setPanning(null)}
+      >
+        <div
+          className="absolute left-0 top-0 origin-top-left will-change-transform"
+          style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
+        >
           <svg className="pointer-events-none absolute inset-0" width={width} height={height} aria-hidden>
             {nodes.slice(0, -1).map((node, index) => {
               const next = nodes[index + 1];
               const from = positions[node.id];
               const to = positions[next.id];
               if (!from || !to) return null;
-              const active = node.status === 'done';
               return (
                 <path
                   key={`${node.id}-${next.id}`}
                   d={wirePath({ x: from.x + NODE_W, y: from.y + PIN_Y }, { x: to.x, y: to.y + PIN_Y })}
                   fill="none"
-                  stroke={active ? 'var(--ok)' : 'var(--accent)'}
+                  stroke={node.status === 'done' ? 'var(--ok)' : 'var(--accent)'}
                   strokeWidth={2}
                   strokeOpacity={0.85}
                 />
@@ -165,8 +273,10 @@ export function NodeCanvas({
             return (
               <div
                 key={node.id}
+                data-node-card
+                onPointerDown={(event) => event.stopPropagation()}
                 className={clsx(
-                  'absolute overflow-hidden rounded-[12px] border bg-surface shadow-md transition-shadow',
+                  'absolute overflow-hidden rounded-[12px] border bg-surface shadow-md',
                   isActive ? 'border-accent shadow-lg' : 'border-lineStrong/60',
                   dragging?.id === node.id && 'z-20 shadow-xl',
                 )}
@@ -217,19 +327,14 @@ export function NodeCanvas({
                   )}
 
                   <div className="grid grid-cols-2 gap-1.5">
-                    <select
+                    <Select
                       value={node.ownerRole}
-                      onChange={(event) => onPatch(node.id, { ownerRole: event.target.value as RoleId })}
+                      options={roleOptions.map((role) => ({ value: role, label: roleName(role) }))}
+                      onChange={(role) => onPatch(node.id, { ownerRole: role })}
+                      size="xs"
                       disabled={!canBuild}
-                      aria-label={`节点 ${index + 1} 负责班委`}
-                      className="h-8 w-full rounded-[8px] border border-line bg-surface2 px-1.5 text-tiny text-ink outline-none focus:border-accent disabled:opacity-60"
-                    >
-                      {roleOptions.map((role) => (
-                        <option key={role} value={role}>
-                          {roleName(role)}
-                        </option>
-                      ))}
-                    </select>
+                      ariaLabel={`节点 ${index + 1} 负责班委`}
+                    />
                     <input
                       type="date"
                       value={node.dueAt ?? ''}
