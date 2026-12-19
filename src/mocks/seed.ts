@@ -72,9 +72,4 @@ export const HANDOVER_MOCK: Record<string, { taskCount: number; approvalCount: n
   practice: { taskCount: 1, approvalCount: 0 },
 };
 
-/** 取某个岗位对应的成员姓名（用于工作台问候语「职务 + 姓名」） */
-export function nameOfRole(roleId: RoleId): string {
-  if (roleId === 'member') return '同学30';
-  const holder = SEED_STUDENTS.find((student) => student.roles.includes(roleId));
-  return holder?.name ?? '演示账号';
-}
+/** 岗位与姓名的映射见 core/roster.ts（名册导入后随之变化） */

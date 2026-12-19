@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { RoleId, Todo } from '@/types';
+import type { RoleId, Student, Todo } from '@/types';
+import { SEED_STUDENTS } from '@/mocks/seed';
 
 export interface WorkflowNodeRun {
   id: string;
@@ -74,6 +75,8 @@ export interface InspectionDoc {
 }
 
 interface DataState {
+  /** 班级名册：页面统一从这里读取，导入后即时生效 */
+  students: Student[];
   todos: Todo[];
   workflows: WorkflowRun[];
   inspections: InspectionRecord[];
@@ -86,6 +89,8 @@ interface DataState {
   addTodo: (todo: Omit<Todo, 'id'>) => void;
   toggleTodo: (id: string) => void;
   removeTodo: (id: string) => void;
+
+  importRoster: (students: Student[]) => void;
 
   addWorkflow: (run: Omit<WorkflowRun, 'id' | 'createdAt'>) => void;
   reviewWorkflow: (id: string, pass: boolean, note?: string) => void;
@@ -110,7 +115,11 @@ interface DataState {
 }
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-const today = () => new Date().toISOString().slice(0, 10);
+/** 本地日期（toISOString 是 UTC，早八点前会取到昨天） */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const SEED_TODOS: Todo[] = [
   {
@@ -183,6 +192,7 @@ const SEED_INSPECTIONS: InspectionRecord[] = RAW_INSPECTIONS.map((item, index) =
 export const useDataStore = create<DataState>()(
   persist(
     (set) => ({
+      students: SEED_STUDENTS,
       todos: SEED_TODOS,
       workflows: SEED_WORKFLOWS,
       inspections: SEED_INSPECTIONS,
@@ -235,6 +245,8 @@ export const useDataStore = create<DataState>()(
         })),
       removeTodo: (id) => set((state) => ({ todos: state.todos.filter((item) => item.id !== id) })),
 
+      importRoster: (students) => set({ students }),
+
       addWorkflow: (run) =>
         set((state) => ({
           workflows: [{ ...run, id: uid('wf'), createdAt: new Date().toISOString() }, ...state.workflows],
@@ -251,9 +263,15 @@ export const useDataStore = create<DataState>()(
         set((state) => ({
           workflows: state.workflows.map((run) => {
             if (run.id !== workflowId) return run;
-            const nodes = run.nodes.map((node) =>
-              node.id === nodeId ? { ...node, status: 'done' as const } : node,
-            );
+            const doneIndex = run.nodes.findIndex((node) => node.id === nodeId);
+            const nodes = run.nodes.map((node, index) => {
+              if (index === doneIndex) return { ...node, status: 'done' as const };
+              // 顺延：完成当前节点后，下一个未开始节点自动进入进行中
+              if (index === doneIndex + 1 && node.status === 'pending') {
+                return { ...node, status: 'doing' as const };
+              }
+              return node;
+            });
             const allDone = nodes.every((node) => node.status === 'done');
             return { ...run, nodes, status: allDone ? 'done' : run.status };
           }),

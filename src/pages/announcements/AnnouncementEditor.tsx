@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Paperclip, Sparkles, Trash2, X } from 'lucide-react';
 import { Button, Chip, Segmented, Switch } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
-import { SEED_STUDENTS } from '@/mocks/seed';
+import { useDataStore } from '@/store/dataStore';
 import { ROLES, roleName } from '@/core/roles';
 import type { Announcement, AnnouncementAttachment, AnnouncementScope } from './types';
 import { ANNOUNCEMENT_TEMPLATES, SCOPE_OPTIONS } from './types';
@@ -66,17 +66,19 @@ export function AnnouncementEditor({ open, initial, onClose, onSave }: Announcem
     setError('');
   }, [open, initial]);
 
+  const students = useDataStore((s) => s.students);
+
   const dormOptions = useMemo(
-    () => Array.from(new Set(SEED_STUDENTS.map((s) => s.dorm))),
-    [],
+    () => Array.from(new Set(students.map((s) => s.dorm))),
+    [students],
   );
 
   const targetOptions = useMemo(() => {
     if (draft.scope === 'dorm') return dormOptions;
     if (draft.scope === 'role') return ROLES.map((r) => r.id);
-    if (draft.scope === 'person') return SEED_STUDENTS.map((s) => s.id);
+    if (draft.scope === 'person') return students.map((s) => s.id);
     return [] as string[];
-  }, [draft.scope, dormOptions]);
+  }, [draft.scope, dormOptions, students]);
 
   // 切换范围时，若目标不在新选项中则重置
   useEffect(() => {
@@ -116,7 +118,7 @@ export function AnnouncementEditor({ open, initial, onClose, onSave }: Announcem
 
   const targetLabel = (value: string) => {
     if (draft.scope === 'role') return roleName(value as never);
-    const stu = SEED_STUDENTS.find((s) => s.id === value);
+    const stu = students.find((s) => s.id === value);
     return stu ? `${stu.name}（${stu.studentNo}）` : value;
   };
 

@@ -4,7 +4,7 @@ import { Button, Card, Chip, EmptyState, PageHeader, StatBlock } from '@/compone
 import { Modal } from '@/components/ui/Modal';
 import { can, canEdit } from '@/core/permissions';
 import { api } from '@/api/client';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterStudentId } from '@/core/roster';
 import { useAppStore } from '@/store/appStore';
 import { useToastStore } from '@/store/toastStore';
 import type { Student } from '@/types';
@@ -195,7 +195,7 @@ export function GradesPage() {
 
   const personal = useMemo(() => {
     if (!selected) return null;
-    const me = students.find((student) => student.name === nameOfRole('member'));
+    const me = students.find((student) => student.id === rosterStudentId('member'));
     if (!me) return null;
     const row = selected.rows.find((item) => item.studentId === me.id);
     if (!row) return null;

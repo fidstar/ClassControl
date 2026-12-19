@@ -8,6 +8,7 @@ import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
+import { HYGIENE_PASS_LINE } from '@/core/constants';
 import type { Student } from '@/types';
 
 const SERIES_COLORS = [
@@ -294,7 +295,7 @@ export function DormPage() {
                       <td className="px-5 py-2.5 text-muted">{record.week}</td>
                       <td className="px-2 py-2.5 text-ink">{record.dorm}</td>
                       <td className="px-2 py-2.5">
-                        <Chip tone={record.score >= 90 ? 'ok' : record.score >= 80 ? 'accent' : 'danger'}>
+                        <Chip tone={record.score >= HYGIENE_PASS_LINE ? 'ok' : record.score >= 80 ? 'accent' : 'danger'}>
                           {record.score}
                         </Chip>
                       </td>

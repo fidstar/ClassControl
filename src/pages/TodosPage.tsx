@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { ROLES, roleName } from '@/core/roles';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import type { RoleId } from '@/types';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -39,6 +39,10 @@ export function TodosPage() {
   const [scope, setScope] = useState<'mine' | 'shared' | 'all'>('all');
   const [open, setOpen] = useState(false);
 
+  // 提醒到期判断用「今天 + 当前时刻」，避免提醒时间已过仍显示普通标签
+  const todayYmd = ymd(now.getFullYear(), now.getMonth(), now.getDate());
+  const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
   const [draft, setDraft] = useState({
     title: '',
     note: '',
@@ -47,7 +51,7 @@ export function TodosPage() {
     sharedWith: [] as RoleId[],
   });
 
-  const myName = nameOfRole(currentRole);
+  const myName = rosterName(currentRole);
 
   const visible = useMemo(() => {
     if (scope === 'mine') return todos.filter((todo) => todo.ownerName === myName);
@@ -252,7 +256,16 @@ export function TodosPage() {
                       </p>
                       {todo.note && <p className="mt-0.5 text-footnote text-muted">{todo.note}</p>}
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {todo.remindAt && <Chip tone="muted">提醒 {todo.remindAt}</Chip>}
+                        {todo.remindAt && (
+                          (() => {
+                            const due = !todo.done && todo.date <= todayYmd && todo.remindAt <= nowHm;
+                            return (
+                              <Chip tone={due ? 'warn' : 'muted'}>
+                                {due ? '提醒时间已到' : '提醒'} {todo.remindAt}
+                              </Chip>
+                            );
+                          })()
+                        )}
                         {todo.ownerName !== myName && <Chip tone="muted">{todo.ownerName}</Chip>}
                         {todo.sharedWith.length > 0 && (
                           <Chip tone={sharedToMe ? 'warn' : 'accent'}>

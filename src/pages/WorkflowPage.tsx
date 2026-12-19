@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import type { RoleId } from '@/types';
 
 interface TemplateNode {
@@ -76,6 +76,13 @@ const STATUS_TONE: Record<string, 'warn' | 'accent' | 'danger' | 'ok'> = {
   done: 'ok',
 };
 
+/** 流程已运行天数（节点没有独立时间戳，统一按创建时间估算） */
+function elapsedDays(iso: string): number {
+  const start = new Date(iso).getTime();
+  if (Number.isNaN(start)) return 0;
+  return Math.max(0, Math.floor((Date.now() - start) / 86400000));
+}
+
 export function WorkflowPage() {
   const currentRole = useAppStore((s) => s.currentRole);
   const autoApprove = useAppStore((s) => s.workflowAutoApprove);
@@ -108,7 +115,7 @@ export function WorkflowPage() {
       title: name,
       template: tpl.name,
       createdBy: currentRole,
-      createdByName: nameOfRole(currentRole),
+      createdByName: rosterName(currentRole),
       status,
       nodes: tpl.nodes.map((node, index) => ({
         id: `n${index + 1}`,
@@ -119,7 +126,7 @@ export function WorkflowPage() {
       })),
     });
     pushAudit({
-      actor: nameOfRole(currentRole),
+      actor: rosterName(currentRole),
       action: status === 'running' ? '创建并启动工作流' : '创建工作流并提交审核',
       target: name,
       scope: '全班',
@@ -237,7 +244,7 @@ export function WorkflowPage() {
                   </div>
                   {stuck && run.status === 'running' && (
                     <Chip tone="warn">
-                      <Clock size={11} /> 卡在「{stuck.title}」{stuck.days} 天
+                      <Clock size={11} /> 卡在「{stuck.title}」· 已运行 {elapsedDays(run.createdAt)} 天
                     </Chip>
                   )}
                 </div>
@@ -258,7 +265,7 @@ export function WorkflowPage() {
                         <p className="text-tiny text-ink">{node.title}</p>
                         <p className="text-[10px] text-faint">
                           {roleName(node.ownerRole)} ·{' '}
-                          {node.status === 'done' ? '已完成' : node.status === 'doing' ? `进行中 ${node.days} 天` : '未开始'}
+                          {node.status === 'done' ? '已完成' : node.status === 'doing' ? '进行中' : '未开始'}
                         </p>
                       </div>
                     </div>

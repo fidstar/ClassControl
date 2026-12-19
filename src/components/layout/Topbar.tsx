@@ -38,7 +38,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
         className="ml-auto hidden h-9 w-[260px] items-center gap-2 rounded-pill border border-line bg-surface px-3 text-footnote text-faint transition-colors hover:border-lineStrong md:flex"
       >
         <Search size={15} />
-        <span className="flex-1 text-left">搜索同学、公告、任务…</span>
+        <span className="flex-1 text-left">搜索模块或切换身份…</span>
         <span className="rounded-[5px] border border-line px-1 text-tiny">{isMac ? '⌘K' : 'Ctrl K'}</span>
       </button>
 

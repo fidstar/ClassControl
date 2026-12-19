@@ -41,6 +41,7 @@ const AnnouncementsPage = lazy(() =>
   import('@/pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })),
 );
 const TasksPage = lazy(() => import('@/pages/TasksPage').then((m) => ({ default: m.TasksPage })));
+const CarePage = lazy(() => import('@/pages/CarePage').then((m) => ({ default: m.CarePage })));
 const RolesPage = lazy(() => import('@/pages/RolesPage').then((m) => ({ default: m.RolesPage })));
 const AuditPage = lazy(() => import('@/pages/AuditPage').then((m) => ({ default: m.AuditPage })));
 const BindPage = lazy(() => import('@/pages/BindPage').then((m) => ({ default: m.BindPage })));
@@ -59,8 +60,7 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   insights: InsightsPage,
   announcements: AnnouncementsPage,
   tasks: TasksPage,
-  /** 成长与关怀仍未实现，显式指向骨架页（与 pageFor 兜底行为一致） */
-  care: ModulePlaceholder,
+  care: CarePage,
   settings: RolesPage,
   audit: AuditPage,
 };

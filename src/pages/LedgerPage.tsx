@@ -8,6 +8,12 @@ import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
 
+/** 本地日期（toISOString 为 UTC，凌晨记账会记到前一天） */
+function localDate(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function LedgerPage() {
   const currentRole = useAppStore((s) => s.currentRole);
   const ledger = useDataStore((s) => s.ledger);
@@ -32,7 +38,7 @@ export function LedgerPage() {
       return;
     }
     addLedgerEntry({
-      date: new Date().toISOString().slice(0, 10),
+      date: localDate(),
       type: draft.type,
       amount,
       reason: draft.reason.trim(),
@@ -60,20 +66,20 @@ export function LedgerPage() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className="panel px-5 py-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="panel px-3 py-3 sm:px-5 sm:py-4">
           <p className="flex items-center gap-1.5 text-footnote text-muted">
             <Wallet size={13} /> 当前余额
           </p>
-          <p className="mt-1 text-[30px] font-semibold tabular-nums leading-none text-ink">¥{balance}</p>
+          <p className="mt-1 text-[22px] font-semibold tabular-nums leading-none text-ink sm:text-[30px]">¥{balance}</p>
         </div>
-        <div className="panel px-5 py-4">
+        <div className="panel px-3 py-3 sm:px-5 sm:py-4">
           <p className="text-footnote text-muted">累计收入</p>
-          <p className="mt-1 text-[30px] font-semibold tabular-nums leading-none text-ok">¥{income}</p>
+          <p className="mt-1 text-[22px] font-semibold tabular-nums leading-none text-ok sm:text-[30px]">¥{income}</p>
         </div>
-        <div className="panel px-5 py-4">
+        <div className="panel px-3 py-3 sm:px-5 sm:py-4">
           <p className="text-footnote text-muted">累计支出</p>
-          <p className="mt-1 text-[30px] font-semibold tabular-nums leading-none text-danger">¥{expense}</p>
+          <p className="mt-1 text-[22px] font-semibold tabular-nums leading-none text-danger sm:text-[30px]">¥{expense}</p>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import type { ApiEnvelope, ClassSettings, OverviewStats, RoleId, Student } from '@/types';
 import { DEFAULT_ENABLED_ROLES } from '@/core/roles';
 import { HANDOVER_MOCK, SEED_STUDENTS } from '@/mocks/seed';
+import { useDataStore } from '@/store/dataStore';
 
 /**
  * Mock 数据源。真实后端接入时只需把 VITE_API_MODE 切为 http，
@@ -33,13 +34,13 @@ export function overview(): OverviewStats {
     attendanceRate: 96.7,
     taskDoneRate: 78,
     ticketResponseHours: 6.4,
-    studentCount: mockDb.students.length,
+    studentCount: listStudents().length,
   };
 }
 
 export function handoverPreview(roleId: RoleId) {
   const mock = HANDOVER_MOCK[roleId] ?? { taskCount: 0, approvalCount: 0 };
-  const memberCount = mockDb.students.filter((s) => s.roles.includes(roleId)).length;
+  const memberCount = listStudents().filter((s) => s.roles.includes(roleId)).length;
   return {
     roleId,
     taskCount: mock.taskCount,
@@ -50,7 +51,8 @@ export function handoverPreview(roleId: RoleId) {
 }
 
 export function listStudents(): Student[] {
-  return mockDb.students;
+  // 名册以本地导入结果为准，未导入时即为化名种子数据
+  return useDataStore.getState().students;
 }
 
 export function updateEnabledRoles(roles: RoleId[]): RoleId[] {

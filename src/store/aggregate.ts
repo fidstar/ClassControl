@@ -5,7 +5,8 @@ import { useAnnouncementStore } from '@/pages/announcements/store';
 import { useTaskStore } from '@/pages/tasks/store';
 import { useGradesStore } from '@/pages/grades/store';
 import { isScheduled, audienceForScope } from '@/pages/announcements/helpers';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
+import type { RoleId } from '@/types';
 
 /**
  * 只读聚合层。
@@ -22,6 +23,8 @@ export interface ClassMetrics {
   /** 回执完成率（0-100） */
   receiptRate: number;
   taskTotal: number;
+  /** 未完成任务数（todo + doing + review） */
+  taskOpen: number;
   taskDoing: number;
   taskReview: number;
   taskOverdue: number;
@@ -33,10 +36,28 @@ export interface ClassMetrics {
   openTodoCount: number;
   /** 最近一次考试的全科均分 */
   gradeAvg: number | null;
+  /** 未完成任务按截止时间排序的前 4 条（首页时间线使用） */
+  upcoming: { title: string; role: RoleId; when: string }[];
 }
 
 function isTaskOverdue(dueAt: string): boolean {
   return new Date(`${dueAt}T23:59:59`).getTime() < Date.now();
+}
+
+/** 与今天的自然日差值：0 今天、1 明天、负数已逾期 */
+function dayDiff(dueAt: string): number {
+  const due = new Date(`${dueAt}T00:00:00`).getTime();
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((due - today) / 86400000);
+}
+
+function dueLabel(dueAt: string): string {
+  const diff = dayDiff(dueAt);
+  if (diff === 0) return '今天截止';
+  if (diff === 1) return '明天截止';
+  if (diff > 1) return `${diff} 天后截止`;
+  return `已逾期 ${-diff} 天`;
 }
 
 export function useClassMetrics(): ClassMetrics {
@@ -49,16 +70,20 @@ export function useClassMetrics(): ClassMetrics {
   return useMemo(() => {
     const published = announcements.filter((a) => a.needReceipt && !isScheduled(a));
     let unreadAnnouncements = 0;
+    let readTotal = 0;
+    let audienceTotal = 0;
     published.forEach((a) => {
       const audience = audienceForScope(a.scope, a.scopeTarget);
-      const unread = audience.filter((student) => !a.readBy.includes(student.id)).length;
-      if (unread > 0) unreadAnnouncements += 1;
+      const read = audience.filter((student) => a.readBy.includes(student.id)).length;
+      audienceTotal += audience.length;
+      readTotal += read;
+      if (read < audience.length) unreadAnnouncements += 1;
     });
 
     const openTasks = tasks.filter((t) => t.status !== 'done');
     const doneTasks = tasks.filter((t) => t.status === 'done').length;
 
-    const myName = nameOfRole(currentRole);
+    const myName = rosterName(currentRole);
     const myTodos = todos.filter(
       (todo) =>
         !todo.done &&
@@ -91,8 +116,10 @@ export function useClassMetrics(): ClassMetrics {
     return {
       receiptTotal,
       receiptPending,
-      receiptRate: receiptTotal === 0 ? 100 : ((receiptTotal - receiptPending) / receiptTotal) * 100,
+      // 按「人」计算：已回执人次 / 应回执人次
+      receiptRate: audienceTotal === 0 ? 100 : (readTotal / audienceTotal) * 100,
       taskTotal: tasks.length,
+      taskOpen: openTasks.length,
       taskDoing: tasks.filter((t) => t.status === 'doing').length,
       taskReview: tasks.filter((t) => t.status === 'review').length,
       taskOverdue: openTasks.filter((t) => isTaskOverdue(t.dueAt)).length,
@@ -101,6 +128,11 @@ export function useClassMetrics(): ClassMetrics {
       myTodoTitles: myTodos.slice(0, 3).map((todo) => todo.title),
       openTodoCount: todos.filter((todo) => !todo.done).length,
       gradeAvg: gradeAvg === null ? null : Math.round(gradeAvg * 10) / 10,
+      upcoming: [...openTasks]
+        .filter((task) => Number.isFinite(new Date(`${task.dueAt}T00:00:00`).getTime()))
+        .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+        .slice(0, 4)
+        .map((task) => ({ title: task.title, role: task.createdBy, when: dueLabel(task.dueAt) })),
     };
   }, [announcements, exams, currentRole, tasks, todos]);
 }

@@ -2,6 +2,7 @@ import { ListTodo, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Avatar,
+  Button,
   Card,
   Chip,
   EmptyState,
@@ -10,7 +11,7 @@ import {
   StatBlock,
 } from '@/components/ui/primitives';
 import { permissionOf } from '@/core/permissions';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
@@ -36,7 +37,7 @@ import {
   todayStr,
 } from './tasks/helpers';
 
-const MONITOR_NAME = nameOfRole('monitor');
+const MONITOR_NAME = () => rosterName('monitor');
 
 const FILTER_OPTIONS = [
   { value: 'mine' as const, label: '我的待办' },
@@ -48,7 +49,7 @@ const FILTER_OPTIONS = [
 
 export function TasksPage() {
   const currentRole = useAppStore((s) => s.currentRole);
-  const currentUserName = nameOfRole(currentRole);
+  const currentUserName = rosterName(currentRole);
   const tasks = useTaskStore((s) => s.items);
   const changeStatus = useTaskStore((s) => s.changeStatus);
   const markEscalated = useTaskStore((s) => s.markEscalated);
@@ -79,7 +80,7 @@ export function TasksPage() {
         addTodo({
           title: `升级：${task.title}（逾期 ${overdueDays(task)} 天）`,
           date: todayStr(),
-          ownerName: MONITOR_NAME,
+          ownerName: MONITOR_NAME(),
           ownerRole: 'monitor',
           taskId: task.id,
           kind: 'escalate',
@@ -125,24 +126,6 @@ export function TasksPage() {
     };
   }, [baseVisible, currentUserName]);
 
-  /** 逾期 2 天自动升级给班长：确保生成一条班长待办（去重） */
-  useEffect(() => {
-    tasks.forEach((task) => {
-      if (!isEscalated(task)) return;
-      const dup = todos.some(
-        (todo) => todo.title.includes(`升级：${task.title}`) && todo.ownerName === MONITOR_NAME && !todo.done,
-      );
-      if (dup) return;
-      addTodo({
-        title: `升级：${task.title}（逾期 ${overdueDays(task)} 天）`,
-        date: todayStr(),
-        ownerName: MONITOR_NAME,
-        sharedWith: [task.createdBy],
-        done: false,
-      });
-    });
-  }, [tasks, todos, addTodo]);
-
   const openCreate = () => {
     setEditing(null);
     setEditorOpen(true);
@@ -159,16 +142,16 @@ export function TasksPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-5 py-6 lg:px-8">
+    <div className="animate-rise">
       <PageHeader
         eyebrow="任务中心"
         title="班级任务"
         desc="指派、跟进与验收班级事务；逾期 2 天自动升级给班长"
         actions={
           editable && (
-            <button onClick={openCreate} className="inline-flex items-center gap-1.5 rounded-pill bg-accent px-3.5 py-2 text-subhead font-medium text-white hover:opacity-90">
+            <Button size="sm" onClick={openCreate}>
               <Plus size={15} /> 新建任务
-            </button>
+            </Button>
           )
         }
       />

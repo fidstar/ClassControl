@@ -3,14 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card, Chip, EmptyState, PageHeader, Skeleton, StatBlock } from '@/components/ui/primitives';
 import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
+import { HYGIENE_PASS_LINE } from '@/core/constants';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useClassMetrics } from '@/store/aggregate';
 import type { OverviewStats } from '@/types';
 import { RateBars, StatusBars, WeeklyLine } from './insights/charts';
 
-/** 卫生达标线（与宿舍模块的分数口径一致） */
-const HYGIENE_LINE = 90;
+/** 卫生达标线（与宿舍模块共用同一常量） */
+const HYGIENE_LINE = HYGIENE_PASS_LINE;
 
 function weekNum(label: string): number {
   const match = label.match(/\d+/);
@@ -21,7 +22,6 @@ export function InsightsPage() {
   const currentRole = useAppStore((s) => s.currentRole);
   const metrics = useClassMetrics();
   const rollcalls = useDataStore((s) => s.rollcalls);
-  const todos = useDataStore((s) => s.todos);
   const inspections = useDataStore((s) => s.inspections);
   const tickets = useDataStore((s) => s.tickets);
 
@@ -63,9 +63,6 @@ export function InsightsPage() {
   const attendanceRate = attendanceItems.length
     ? attendanceItems.reduce((sum, item) => sum + item.rate, 0) / attendanceItems.length
     : overview?.attendanceRate ?? 0;
-
-  const doneCount = todos.filter((todo) => todo.done).length;
-  const taskDoneRate = todos.length ? (doneCount / todos.length) * 100 : overview?.taskDoneRate ?? 0;
 
   const weeklyPoints = useMemo(() => {
     const weeks = Array.from(new Set(inspections.map((item) => item.week))).sort(
@@ -110,11 +107,10 @@ export function InsightsPage() {
       list.push('还没有点名任务：先建一个「早读」任务点名一次，出勤率才会进入看板。');
     }
 
-    const pending = todos.length - doneCount;
     list.push(
-      todos.length
-        ? `任务完成率 ${taskDoneRate.toFixed(0)}%，还有 ${pending} 项未完成${pending > 0 ? '，可由创建者按提醒时刻催办' : ''}。`
-        : '待办清单还是空的：把本周要收的事项先记三条，完成率从下周开始有意义。',
+      metrics.taskTotal
+        ? `任务完成率 ${metrics.taskDoneRate.toFixed(0)}%，还有 ${metrics.taskOpen} 项未完成${metrics.taskOpen > 0 ? '，逾期满 2 天会自动升级给班长' : ''}。`
+        : '任务中心还是空的：先指派一条任务，完成率与逾期情况才会进入看板。',
     );
 
     if (weeklyPoints.length >= 2) {
@@ -131,14 +127,14 @@ export function InsightsPage() {
     }
 
     return list;
-  }, [attendanceItems, todos.length, doneCount, taskDoneRate, weeklyPoints, hygieneRate]);
+  }, [attendanceItems, metrics, weeklyPoints, hygieneRate]);
 
   return (
     <div className="animate-rise">
       <PageHeader
         eyebrow="SECTION 05 · 数据"
         title="数据看板"
-        desc="四指标 + 3 张图 + 3 条洞察：点名出勤、任务完成、评价响应、卫生达标，只看聚合，不含个人明细。"
+        desc="七个指标 + 3 张图 + 3 条洞察：点名出勤、任务完成、公告回执、卫生达标与成绩均分，只看聚合，不含个人明细。"
         actions={<Chip tone="muted">班委全员可见</Chip>}
       />
 
@@ -151,11 +147,11 @@ export function InsightsPage() {
           hint={`${attendanceItems.length} 个点名任务`}
         />
         <StatBlock
-          label="任务按时完成率"
-          value={taskDoneRate.toFixed(0)}
+          label="任务完成率"
+          value={metrics.taskDoneRate.toFixed(0)}
           unit="%"
-          tone={taskDoneRate >= 80 ? 'ok' : 'default'}
-          hint={`${doneCount}/${todos.length || 0} 项已完成`}
+          tone={metrics.taskDoneRate >= 80 ? 'ok' : 'default'}
+          hint={`${metrics.taskTotal - metrics.taskOpen}/${metrics.taskTotal} 项已完成`}
         />
         {overview ? (
           <StatBlock
@@ -179,7 +175,7 @@ export function InsightsPage() {
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatBlock
           label="公告回执完成率"
           value={metrics.receiptRate.toFixed(0)}
@@ -188,7 +184,7 @@ export function InsightsPage() {
           hint={
             metrics.receiptTotal === 0
               ? '暂无需要回执的公告'
-              : `${metrics.receiptTotal - metrics.receiptPending}/${metrics.receiptTotal} 条已收齐`
+              : `${metrics.receiptTotal} 条需回执 · ${metrics.receiptPending} 条未收齐`
           }
         />
         <StatBlock

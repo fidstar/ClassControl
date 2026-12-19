@@ -1,8 +1,14 @@
-import { SEED_STUDENTS } from '@/mocks/seed';
+import { useDataStore } from '@/store/dataStore';
+import { rosterStudentId } from '@/core/roster';
 import { ROLE_MAP, roleName } from '@/core/roles';
 import type { RoleId, Student } from '@/types';
 import type { Announcement, AnnouncementScope } from './types';
 import { SCOPE_LABEL } from './types';
+
+/** 当前名册（导入后即时生效，未导入时为化名种子数据） */
+function roster(): Student[] {
+  return useDataStore.getState().students;
+}
 
 /** 统一表单控件样式（对齐现有页面，仅引用设计 token，不写死色值） */
 export const FIELD_CLASS =
@@ -43,24 +49,24 @@ export function isScheduled(a: Announcement): boolean {
 
 /** 当前演示身份对应的学生 id（用于回执「已读」） */
 export function viewerStudentId(role: RoleId): string {
-  if (role === 'member') return 'stu-30';
-  const holder = SEED_STUDENTS.find((s) => s.roles.includes(role));
-  return holder?.id ?? 'stu-30';
+  const holder = rosterStudentId(role);
+  return holder || 'stu-30';
 }
 
 /** 某公告可见范围内的学生名单（用于回执统计与催读） */
 export function audienceForScope(scope: AnnouncementScope, target: string): Student[] {
+  const students = roster();
   switch (scope) {
     case 'class':
-      return SEED_STUDENTS;
+      return students;
     case 'dorm':
-      return SEED_STUDENTS.filter((s) => s.dorm === target);
+      return students.filter((s) => s.dorm === target);
     case 'role':
-      return SEED_STUDENTS.filter((s) => s.roles.includes(target as RoleId));
+      return students.filter((s) => s.roles.includes(target as RoleId));
     case 'person':
-      return SEED_STUDENTS.filter((s) => s.id === target);
+      return students.filter((s) => s.id === target);
     default:
-      return SEED_STUDENTS;
+      return students;
   }
 }
 
@@ -70,7 +76,7 @@ export function scopeTargetLabel(scope: AnnouncementScope, target: string): stri
   if (scope === 'class') return base;
   if (scope === 'dorm') return `寝室 ${target}`;
   if (scope === 'role') return `岗位 · ${roleName(target as RoleId)}`;
-  const stu = SEED_STUDENTS.find((s) => s.id === target);
+  const stu = roster().find((s) => s.id === target);
   return stu ? `个人 · ${stu.name}` : base;
 }
 
@@ -80,12 +86,12 @@ export function renderParagraphs(content: string): string[] {
 }
 
 export function roleOfStudent(studentId: string): RoleId | null {
-  const stu = SEED_STUDENTS.find((s) => s.id === studentId);
+  const stu = roster().find((s) => s.id === studentId);
   return stu?.roles[0] ?? null;
 }
 
 export function studentName(studentId: string): string {
-  return SEED_STUDENTS.find((s) => s.id === studentId)?.name ?? studentId;
+  return roster().find((s) => s.id === studentId)?.name ?? studentId;
 }
 
 export function roleShort(roleId: RoleId): string {

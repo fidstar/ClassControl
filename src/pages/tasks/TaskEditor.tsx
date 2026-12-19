@@ -2,14 +2,12 @@ import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Chip, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
-import { SEED_STUDENTS } from '@/mocks/seed';
+import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import type { RoleId } from '@/types';
 import { useTaskStore } from './store';
 import type { Task, TaskAttachment, TaskPriority } from './types';
 import { TASK_PRIORITY_LABEL } from './types';
-
-const ALL_NAMES = SEED_STUDENTS.map((student) => student.name);
 
 const inputCls =
   'h-[42px] w-full rounded-field border border-line bg-surface2 px-3 text-subhead text-ink outline-none focus:border-accent focus:bg-surface';
@@ -303,9 +301,10 @@ function NamePicker({
   selected: string[];
   onToggle: (name: string) => void;
 }) {
+  const allNames = useDataStore((s) => s.students.map((student) => student.name));
   return (
     <div className="flex flex-wrap gap-1.5">
-      {ALL_NAMES.map((name) => {
+      {allNames.map((name) => {
         const active = selected.includes(name);
         return (
           <button
