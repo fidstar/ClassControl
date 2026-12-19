@@ -72,7 +72,7 @@ export function RollcallPage() {
   const groups = useMemo(() => {
     const map = new Map<string, Student[]>();
     filtered.forEach((student) => {
-      const key = alpha ? student.name.slice(-3, -2) || student.name[0] : '全部';
+      const key = alpha ? student.name.slice(0, 1) || '其他' : '全部';
       const list = map.get(key) ?? [];
       list.push(student);
       map.set(key, list);

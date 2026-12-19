@@ -125,23 +125,27 @@ export function AnnouncementDetail({
             <p className="mt-1.5 text-tiny text-faint">阅读率 {readRate}%</p>
 
             {unread.length > 0 ? (
-              <div className="mt-3">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-footnote text-muted">未读名单（{unread.length} 人）</span>
-                  {canManage && (
+              canManage ? (
+                <div className="mt-3">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-footnote text-muted">未读名单（{unread.length} 人）</span>
                     <Button size="sm" variant="ghost" onClick={() => onUrge(a)}>
                       一键催读
                     </Button>
-                  )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unread.map((s) => (
+                      <Chip key={s.id} tone="warn">
+                        {studentName(s.id)}
+                      </Chip>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {unread.map((s) => (
-                    <Chip key={s.id} tone="warn">
-                      {studentName(s.id)}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
+              ) : (
+                <p className="mt-3 text-footnote text-muted">
+                  还有 {unread.length} 人未读，未读名单仅班长与团支书可见。
+                </p>
+              )
             ) : (
               <p className="mt-3 text-footnote text-ok">全部已读，无需催读。</p>
             )}

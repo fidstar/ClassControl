@@ -8,6 +8,21 @@ import { ROLES, roleName } from '@/core/roles';
 
 const CATEGORIES = ['工作方式', '沟通时效', '公平性', '其他'];
 
+/** 本地限流：同一浏览器 24 小时内最多 5 条，键名与其他数据一样带 classcontrol. 前缀 */
+const RATE_KEY = 'classcontrol.ticket.rate';
+const RATE_LIMIT = 5;
+
+function recentSubmissions(): number[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RATE_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(raw)) return [];
+    const now = Date.now();
+    return raw.filter((item): item is number => typeof item === 'number' && now - item < 86_400_000);
+  } catch {
+    return [];
+  }
+}
+
 const STATUS_LABEL: Record<string, string> = {
   open: '待处理',
   doing: '处理中',
@@ -24,12 +39,19 @@ export function TicketsPage() {
   const toast = useToastStore((s) => s.push);
 
   const isMonitor = currentRole === 'monitor';
+  const enabledRoles = useAppStore((s) => s.enabledRoles);
+  const targetOptions = ['整体', ...ROLES.filter((role) => enabledRoles.includes(role.id)).map((role) => role.name)];
   const [target, setTarget] = useState('整体');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [content, setContent] = useState('');
   const [reply, setReply] = useState<Record<string, string>>({});
 
   const submit = () => {
+    const recent = recentSubmissions();
+    if (recent.length >= RATE_LIMIT) {
+      toast('今日提交已达上限', { tone: 'warn', desc: '同一设备 24 小时最多提交 5 条，请明天再来' });
+      return;
+    }
     if (content.trim().length < 10) {
       toast('内容至少 10 个字', { tone: 'warn', desc: '写清楚具体场景更容易被采纳' });
       return;
@@ -40,6 +62,7 @@ export function TicketsPage() {
       content: content.trim(),
       escalated: target === '班长',
     });
+    localStorage.setItem(RATE_KEY, JSON.stringify([...recent, Date.now()]));
     setContent('');
     toast('评价已提交', { tone: 'ok', desc: '本评价不记录提交人' });
   };
@@ -73,7 +96,7 @@ export function TicketsPage() {
             <div>
               <span className="mb-1.5 block text-footnote text-muted">评价对象</span>
               <div className="flex flex-wrap gap-1.5">
-                {['整体', ...ROLES.filter((role) => role.defaultEnabled).map((role) => role.name)].map((item) => (
+                {targetOptions.map((item) => (
                   <button
                     key={item}
                     type="button"

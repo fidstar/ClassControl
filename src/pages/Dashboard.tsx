@@ -7,16 +7,8 @@ import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useClassMetrics } from '@/store/aggregate';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import type { OverviewStats } from '@/types';
-
-const TIMELINE = [
-  { time: '今天 18:00', title: '评奖助学金 · 材料收集截止', who: '学习委员', tone: 'warn' as const },
-  { time: '明天 09:30', title: '团日活动 · 场地确认', who: '组织委员', tone: 'accent' as const },
-  { time: '周四 20:00', title: '班级周报生成', who: '班长', tone: 'accent' as const },
-  { time: '本周日', title: '宿舍卫生检查', who: '生活委员', tone: 'muted' as const },
-];
-
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -76,11 +68,11 @@ export function Dashboard() {
     <div className="animate-rise">
       <PageHeader
         eyebrow={new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
-        title={`${greeting()}，${roleName(currentRole)} ${nameOfRole(currentRole)}`}
+        title={`${greeting()}，${roleName(currentRole)} ${rosterName(currentRole)}`}
         desc={`${className} · 当前以「${roleName(currentRole)}」身份查看，所有卡片与入口均按该岗位权限装配。`}
         actions={
           <Chip tone="ok">
-            <CheckCircle2 size={12} /> 数据实时同步
+            <CheckCircle2 size={12} /> 本机数据实时更新
           </Chip>
         }
       />
@@ -147,8 +139,8 @@ export function Dashboard() {
             {stats ? (
               <>
                 <Meter label="本周出勤率" value={stats.attendanceRate} unit="%" />
-                <Meter label="任务按时完成率" value={stats.taskDoneRate} unit="%" />
-                <Meter label="工单平均响应" value={stats.ticketResponseHours} unit="小时" />
+                <Meter label="任务完成率" value={metrics.taskDoneRate} unit="%" />
+                <Meter label="评价平均响应" value={stats.ticketResponseHours} unit="小时" />
               </>
             ) : (
               <>
@@ -161,7 +153,11 @@ export function Dashboard() {
           <div className="mt-5 flex items-start gap-2 rounded-panel bg-surface2 p-3">
             <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
             <p className="text-tiny leading-relaxed text-muted">
-              AI 洞察将在第四部分接入：结合出勤、任务与活动数据生成自然语言结论。
+              洞察先由本地规则生成：出勤、任务、卫生与回执四类结论已可在
+              <Link to="/insights" className="mx-1 text-accent hover:underline">
+                数据看板
+              </Link>
+              查看，配置 AI 模型后自动升级为模型结论。
             </p>
           </div>
         </Card>
@@ -169,22 +165,33 @@ export function Dashboard() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Card>
-          <div className="mb-4 flex items-center gap-2">
-            <CalendarClock size={17} className="text-accent" />
-            <h2 className="text-headline text-ink">本周时间线</h2>
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CalendarClock size={17} className="text-accent" />
+              <h2 className="text-headline text-ink">任务时间线</h2>
+            </div>
+            <Link to="/tasks" className="text-footnote text-accent hover:underline">
+              全部任务
+            </Link>
           </div>
-          <ol className="relative ml-1 border-l border-line pl-5">
-            {TIMELINE.map((entry) => (
-              <li key={entry.title} className="relative pb-5 last:pb-0">
-                <span className="absolute -left-[25px] top-[6px] h-2 w-2 rounded-full bg-accent ring-4 ring-[var(--surface)]" />
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-subhead text-ink">{entry.title}</p>
-                  <Chip tone={entry.tone}>{entry.who}</Chip>
-                </div>
-                <p className="mt-0.5 text-tiny text-faint">{entry.time}</p>
-              </li>
-            ))}
-          </ol>
+          {metrics.upcoming.length === 0 ? (
+            <p className="py-6 text-center text-footnote text-muted">
+              当前没有进行中的任务，去任务中心指派一条即可出现在这里。
+            </p>
+          ) : (
+            <ol className="relative ml-1 border-l border-line pl-5">
+              {metrics.upcoming.map((entry) => (
+                <li key={entry.title} className="relative pb-5 last:pb-0">
+                  <span className="absolute -left-[25px] top-[6px] h-2 w-2 rounded-full bg-accent ring-4 ring-[var(--surface)]" />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-subhead text-ink">{entry.title}</p>
+                    <Chip tone={entry.when.startsWith('已逾期') ? 'danger' : 'muted'}>{roleName(entry.role)}</Chip>
+                  </div>
+                  <p className="mt-0.5 text-tiny text-faint">{entry.when}</p>
+                </li>
+              ))}
+            </ol>
+          )}
         </Card>
 
         <Card>

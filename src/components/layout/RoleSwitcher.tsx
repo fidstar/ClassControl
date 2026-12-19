@@ -1,6 +1,7 @@
 import clsx from 'clsx';
-import { Check, ChevronDown, UserRound, Users } from 'lucide-react';
+import { Check, ChevronDown, KeyRound, UserRound, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { MEMBER_ROLE, ROLES, roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import type { RoleId } from '@/types';
@@ -119,6 +120,16 @@ export function RoleSwitcher() {
                 ))}
               </>
             )}
+          </div>
+          <div className="border-t border-line px-2 py-2">
+            <Link
+              to="/bind"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-footnote text-muted transition-colors hover:bg-[rgba(120,120,128,0.10)] hover:text-ink"
+            >
+              <KeyRound size={14} className="shrink-0 text-accent" />
+              用岗位口令绑定身份
+            </Link>
           </div>
         </div>
       )}

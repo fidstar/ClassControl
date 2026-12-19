@@ -23,7 +23,7 @@ import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { can, canDelete, permissionOf, PERMISSION_LABEL } from '@/core/permissions';
 import { roleName } from '@/core/roles';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import { AnnouncementEditor } from './announcements/AnnouncementEditor';
 import type { EditorDraft } from './announcements/AnnouncementEditor';
 import { AnnouncementDetail } from './announcements/AnnouncementDetail';
@@ -49,6 +49,12 @@ function unreadCount(a: Announcement): number {
   return audienceForScope(a.scope, a.scopeTarget).filter((s) => !a.readBy.includes(s.id)).length;
 }
 
+/** 本地日期（toISOString 为 UTC，凌晨会记到前一天） */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function AnnouncementsPage() {
   const currentRole = useAppStore((s) => s.currentRole);
   const items = useAnnouncementStore((s) => s.items);
@@ -70,13 +76,21 @@ export function AnnouncementsPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [active, setActive] = useState<Announcement | null>(null);
 
-  const myName = nameOfRole(currentRole);
+  const myName = rosterName(currentRole);
+  const viewerId = viewerStudentId(currentRole);
+
+  /** 可见范围过滤：非管理岗位只能看到发给自己范围内的公告（定时公告到点才出现） */
+  const scopedItems = useMemo(() => {
+    if (canManage) return items;
+    return items.filter((a) => {
+      if (isScheduled(a)) return false;
+      return audienceForScope(a.scope, a.scopeTarget).some((student) => student.id === viewerId);
+    });
+  }, [items, canManage, viewerId]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let list = items.filter((a) => {
-      // 定时公告到点才对普通读者可见，管理者仍可提前看到并修改
-      if (!canManage && isScheduled(a)) return false;
+    let list = scopedItems.filter((a) => {
       if (filter === 'receipt' && !a.needReceipt) return false;
       if (filter === 'unread' && unreadCount(a) === 0) return false;
       if (filter === 'pinned' && !a.pinned) return false;
@@ -89,20 +103,19 @@ export function AnnouncementsPage() {
       return new Date(b.publishAt).getTime() - new Date(a.publishAt).getTime();
     });
     return list;
-  }, [items, query, filter, canManage]);
+  }, [scopedItems, query, filter]);
 
   const stats = useMemo(() => {
-    const published = items.filter((a) => !isScheduled(a)).length;
-    const pending = items.filter((a) => a.needReceipt && !isScheduled(a) && unreadCount(a) > 0).length;
-    const scheduled = items.filter((a) => isScheduled(a)).length;
+    const published = scopedItems.filter((a) => !isScheduled(a)).length;
+    const pending = scopedItems.filter((a) => a.needReceipt && !isScheduled(a) && unreadCount(a) > 0).length;
     return {
-      // 普通读者看不到定时公告，合计也只算已发布
-      total: canManage ? items.length : published,
+      total: scopedItems.length,
       published,
       pending,
-      scheduled: canManage ? scheduled : 0,
+      // 定时公告只对管理者有意义（普通读者看不到）
+      scheduled: canManage ? items.filter((a) => isScheduled(a)).length : 0,
     };
-  }, [items, canManage]);
+  }, [scopedItems, items, canManage]);
 
   const openCreate = () => {
     setEditing(null);
@@ -172,7 +185,7 @@ export function AnnouncementsPage() {
     addTodo({
       title: `催读公告：${a.title}`,
       note: `未读 ${unread.length} 人：${unread.map((s) => s.name).join('、')}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: localToday(),
       remindAt: undefined,
       ownerName: myName,
       sharedWith: [],

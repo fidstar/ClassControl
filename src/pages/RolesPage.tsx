@@ -17,10 +17,16 @@ import { Link } from 'react-router-dom';
 import { Button, Card, Chip, PageHeader, Switch } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { api } from '@/api/client';
+import { ALL_NAV_ITEMS } from '@/core/nav';
 import { DEFAULT_ENABLED_ROLES, ROLE_MAP, ROLES, roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useToastStore } from '@/store/toastStore';
 import type { RoleId, Student } from '@/types';
+
+/** 模块 id → 中文菜单名，避免在设置页直接暴露英文 id */
+const MODULE_LABEL: Record<string, string> = Object.fromEntries(
+  ALL_NAV_ITEMS.map((item) => [item.module, item.label]),
+);
 
 interface Preview {
   roleId: RoleId;
@@ -210,7 +216,7 @@ export function RolesPage() {
                         key={module}
                         className="rounded-md bg-[rgba(120,120,128,0.12)] px-1.5 py-0.5 text-tiny text-muted"
                       >
-                        {module}
+                        {MODULE_LABEL[module] ?? module}
                       </span>
                     ))
                   ) : (

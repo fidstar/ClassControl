@@ -55,8 +55,8 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     title: 'A-102 寝室：周五卫生检查安排',
     content:
       'A-102 的同学们：\n\n本周五（12 月 19 日）下午 14:00 进行宿舍卫生检查，请提前打扫，整理内务。检查结果计入学期卫生评分。\n\n重点：地面、桌面、阳台、卫生间整洁，物品摆放有序。',
-    authorRole: 'life',
-    authorName: '同学07',
+    authorRole: 'secretary',
+    authorName: '同学02',
     scope: 'dorm',
     scopeTarget: 'A-102',
     pinned: false,

@@ -1,6 +1,6 @@
 import { Contact, Lock, Mail, Save, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
+import { Avatar, Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
 import { api } from '@/api/client';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
@@ -65,7 +65,8 @@ export function ProfilesPage() {
 
   const save = (group: FieldGroup) => {
     if (!student) return;
-    const text = (draft[group.key] ?? '').trim();
+    // 未改动的字段沿用已有内容，避免点保存把原记录清空
+    const text = (draft[group.key] ?? groupText(group.key)).trim();
     setProfileEntry({
       studentId: student.id,
       group: group.key,
@@ -116,9 +117,7 @@ export function ProfilesPage() {
                   item.id === student?.id ? 'bg-accentSoft' : 'hover:bg-[rgba(120,120,128,0.08)]'
                 }`}
               >
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[rgba(120,120,128,0.16)] text-tiny text-muted">
-                  {item.name.slice(-2, -1)}
-                </span>
+                <Avatar name={item.name} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-footnote text-ink">{item.name}</span>
                   <span className="block truncate text-tiny text-faint">

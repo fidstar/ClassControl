@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, Megaphone, Pencil, RotateCcw, Send, Trash2
 import { useEffect, useState } from 'react';
 import { Avatar, Button, Chip } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
-import { nameOfRole } from '@/mocks/seed';
+import { rosterName } from '@/core/roster';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTaskStore } from './store';
@@ -10,7 +10,7 @@ import type { Task } from './types';
 import { TASK_PRIORITY_LABEL, TASK_PRIORITY_TONE, TASK_STATUS_LABEL, TASK_STATUS_TONE } from './types';
 import { formatDateTime, isEscalated, isOverdue, overdueDays, todayStr } from './helpers';
 
-const MONITOR_NAME = nameOfRole('monitor');
+const MONITOR_NAME = () => rosterName('monitor');
 
 export function TaskDetail({
   open,
@@ -110,7 +110,7 @@ export function TaskDetail({
       addTodo({
         title: `升级：${task.title}（逾期 ${overdueDays(task)} 天）`,
         date: todayStr(),
-        ownerName: MONITOR_NAME,
+        ownerName: MONITOR_NAME(),
         ownerRole: 'monitor',
         taskId: task.id,
         kind: 'escalate',
