@@ -49,7 +49,7 @@ export function AppShell() {
       >
         <div className={collapsed ? 'lg:ml-[76px]' : 'lg:ml-[248px]'}>
           <Topbar onOpenSearch={() => setSearchOpen(true)} />
-          <main className="mx-auto w-full max-w-canvas px-4 pb-16 pt-6 sm:px-6">
+          <main className="mx-auto w-full max-w-canvas px-4 pb-20 pt-4 sm:px-6 sm:pb-16 sm:pt-6">
             <Outlet />
           </main>
         </div>

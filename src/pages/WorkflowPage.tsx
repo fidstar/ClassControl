@@ -1,80 +1,43 @@
-import { ArrowRight, Check, ClipboardList, Clock, Plus, ShieldAlert, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Button, Card, Chip, EmptyState, PageHeader } from '@/components/ui/primitives';
+import { useNavigate } from 'react-router-dom';
+import { Button, Card, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
+import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
 import type { RoleId } from '@/types';
+import { defaultDueDates, WORKFLOW_PRESETS } from './workflow/presets';
+import { daysUntil, isOverdue, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
 
-interface TemplateNode {
+type CreateMode = 'preset' | 'custom';
+
+interface DraftNode {
+  key: string;
   title: string;
   ownerRole: RoleId;
+  dueAt: string;
 }
 
-const TEMPLATES: { name: string; nodes: TemplateNode[] }[] = [
-  {
-    name: '评奖助学金',
-    nodes: [
-      { title: '发布评定通知', ownerRole: 'secretary' },
-      { title: '收集申请材料', ownerRole: 'organize' },
-      { title: '核算学业成绩', ownerRole: 'academic' },
-      { title: '班委评议与汇总', ownerRole: 'monitor' },
-      { title: '公示与归档', ownerRole: 'monitor' },
-    ],
-  },
-  {
-    name: '团日活动',
-    nodes: [
-      { title: '确定主题与分工', ownerRole: 'secretary' },
-      { title: '物料准备', ownerRole: 'organize' },
-      { title: '活动开展', ownerRole: 'artsport' },
-      { title: '宣传稿与材料提交', ownerRole: 'publicity' },
-    ],
-  },
-  {
-    name: '心理普查',
-    nodes: [
-      { title: '发布普查通知', ownerRole: 'secretary' },
-      { title: '组织填写', ownerRole: 'psych' },
-      { title: '数据核对', ownerRole: 'psych' },
-      { title: '关怀跟进', ownerRole: 'welfare' },
-    ],
-  },
-  {
-    name: '宿舍卫生检查',
-    nodes: [
-      { title: '排班与通知', ownerRole: 'life' },
-      { title: '现场检查评分', ownerRole: 'dormhead' },
-      { title: '成绩录入', ownerRole: 'life' },
-      { title: '不合格寝室整改', ownerRole: 'life' },
-    ],
-  },
-  {
-    name: '期末成绩分析',
-    nodes: [
-      { title: '收集成绩', ownerRole: 'academic' },
-      { title: '导入与分析', ownerRole: 'academic' },
-      { title: '需关注名单沟通', ownerRole: 'monitor' },
-    ],
-  },
-];
-
-const STATUS_LABEL: Record<string, string> = {
-  pending_review: '待班长审核',
-  running: '进行中',
-  rejected: '已驳回',
-  done: '已完成',
-};
-
-const STATUS_TONE: Record<string, 'warn' | 'accent' | 'danger' | 'ok'> = {
-  pending_review: 'warn',
-  running: 'accent',
-  rejected: 'danger',
-  done: 'ok',
-};
+const newDraft = (ownerRole: RoleId, dueAt: string): DraftNode => ({
+  key: `draft-${Math.random().toString(36).slice(2, 8)}`,
+  title: '',
+  ownerRole,
+  dueAt,
+});
 
 /** 流程已运行天数（节点没有独立时间戳，统一按创建时间估算） */
 function elapsedDays(iso: string): number {
@@ -84,8 +47,10 @@ function elapsedDays(iso: string): number {
 }
 
 export function WorkflowPage() {
+  const navigate = useNavigate();
   const currentRole = useAppStore((s) => s.currentRole);
   const autoApprove = useAppStore((s) => s.workflowAutoApprove);
+  const enabledRoles = useAppStore((s) => s.enabledRoles);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const workflows = useDataStore((s) => s.workflows);
   const addWorkflow = useDataStore((s) => s.addWorkflow);
@@ -95,35 +60,72 @@ export function WorkflowPage() {
 
   const canBuild = currentRole === 'monitor' || currentRole === 'secretary';
   const [open, setOpen] = useState(false);
-  const [template, setTemplate] = useState(TEMPLATES[0].name);
+  const [mode, setMode] = useState<CreateMode>('preset');
+  const [presetId, setPresetId] = useState(WORKFLOW_PRESETS[0].id);
   const [title, setTitle] = useState('');
+  const [drafts, setDrafts] = useState<DraftNode[]>(() => {
+    const dates = defaultDueDates(3);
+    return [newDraft('monitor', dates[0]), newDraft('secretary', dates[1]), newDraft('monitor', dates[2])];
+  });
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
 
-  const pending = useMemo(
-    () => workflows.filter((run) => run.status === 'pending_review'),
-    [workflows],
-  );
+  const roleOptions = useMemo<RoleId[]>(() => {
+    const list: RoleId[] = ['monitor', ...enabledRoles.filter((role) => role !== 'monitor')];
+    return Array.from(new Set(list));
+  }, [enabledRoles]);
+
+  const pending = useMemo(() => workflows.filter((run) => run.status === 'pending_review'), [workflows]);
+
+  const preset = WORKFLOW_PRESETS.find((item) => item.id === presetId) ?? WORKFLOW_PRESETS[0];
+  const validDrafts = drafts
+    .map((draft) => ({ ...draft, title: draft.title.trim() }))
+    .filter((draft) => draft.title);
+
+  const resetCreate = () => {
+    setOpen(false);
+    setTitle('');
+    const dates = defaultDueDates(3);
+    setDrafts([newDraft('monitor', dates[0]), newDraft('secretary', dates[1]), newDraft('monitor', dates[2])]);
+  };
 
   const create = () => {
-    const tpl = TEMPLATES.find((item) => item.name === template)!;
-    const name = title.trim() || `${tpl.name} · ${new Date().toLocaleDateString('zh-CN')}`;
+    const nodes: WorkflowNodeRun[] =
+      mode === 'preset'
+        ? (() => {
+            const dates = defaultDueDates(preset.nodes.length);
+            return preset.nodes.map((node, index) => ({
+              id: `n${index + 1}`,
+              title: node.title,
+              ownerRole: node.ownerRole,
+              status: index === 0 ? ('doing' as const) : ('pending' as const),
+              days: 0,
+              dueAt: dates[index],
+            }));
+          })()
+        : validDrafts.map((node, index) => ({
+            id: `n${index + 1}`,
+            title: node.title.slice(0, 40),
+            ownerRole: node.ownerRole,
+            status: index === 0 ? ('doing' as const) : ('pending' as const),
+            days: 0,
+            dueAt: node.dueAt || undefined,
+          }));
+    if (nodes.length < 2) return;
+
+    const name =
+      title.trim() ||
+      `${mode === 'preset' ? preset.name : '自定义流程'} · ${new Date().toLocaleDateString('zh-CN')}`;
     const status: 'running' | 'pending_review' =
       currentRole === 'monitor' || (currentRole === 'secretary' && autoApprove) ? 'running' : 'pending_review';
 
     addWorkflow({
       title: name,
-      template: tpl.name,
+      template: mode === 'preset' ? preset.name : '自定义',
       createdBy: currentRole,
       createdByName: rosterName(currentRole),
       status,
-      nodes: tpl.nodes.map((node, index) => ({
-        id: `n${index + 1}`,
-        title: node.title,
-        ownerRole: node.ownerRole,
-        status: index === 0 ? 'doing' : 'pending',
-        days: 0,
-      })),
+      nodes,
     });
     pushAudit({
       actor: rosterName(currentRole),
@@ -132,32 +134,26 @@ export function WorkflowPage() {
       scope: '全班',
       result: 'ok',
     });
-    setOpen(false);
-    setTitle('');
+    resetCreate();
     toast(status === 'running' ? '流程已启动' : '已提交班长审核', {
       tone: status === 'running' ? 'ok' : 'warn',
-      desc:
-        status === 'pending_review'
-          ? '团支书发起的流程需班长审核通过后才会运行'
-          : autoApprove && currentRole === 'secretary'
-            ? '班长已为你开启免审核'
-            : undefined,
+      desc: status === 'pending_review' ? '团支书发起的流程需班长审核通过后才会运行' : undefined,
     });
   };
 
   return (
     <div className="animate-rise">
       <PageHeader
-        eyebrow="SECTION 05 · 工作流"
+        eyebrow="事务 · 工作流"
         title="串联工作流"
-        desc="班长与团支书可搭建流程，团支书发起需班长审核。"
+        desc="自定义节点串联成流程，也可直接套用预设；点开任一流程可调整节点、负责人与截止时间。"
         actions={
           canBuild ? (
             <Button size="sm" onClick={() => setOpen(true)}>
               <Plus size={15} /> 新建流程
             </Button>
           ) : (
-            <Chip tone="muted">当前岗位无搭建权限</Chip>
+            <Chip tone="muted">仅班长 / 团支书可搭建</Chip>
           )
         }
       />
@@ -176,10 +172,8 @@ export function WorkflowPage() {
                   <Chip tone="warn">团支书发起</Chip>
                   <Chip tone="muted">{run.createdByName}</Chip>
                 </div>
-                <p className="mt-1 text-footnote text-muted">
-                  {run.nodes.length} 个节点 · 启动后自动通知各节点负责人
-                </p>
-                <div className="mt-2.5 flex gap-2">
+                <p className="mt-1 text-footnote text-muted">{run.nodes.length} 个节点 · 通过后自动进入运行</p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     onClick={() => {
@@ -211,7 +205,7 @@ export function WorkflowPage() {
           <EmptyState
             icon={<ClipboardList size={20} />}
             title="还没有流程"
-            desc="从模板新建一个流程，例如评奖助学金、团日活动或宿舍卫生检查。"
+            desc="套用预设（评奖助学金、团日活动…）或自定义节点，把班委的分工串起来。"
             action={
               canBuild ? (
                 <Button size="sm" onClick={() => setOpen(true)}>
@@ -224,83 +218,107 @@ export function WorkflowPage() {
       ) : (
         <div className="grid gap-3">
           {workflows.map((run) => {
-            const myNodes = run.nodes.filter((node) => node.ownerRole === currentRole);
-            const visibleNodes = currentRole === 'monitor' || currentRole === 'secretary' ? run.nodes : myNodes;
+            const total = run.nodes.length;
+            const done = run.nodes.filter((node) => node.status === 'done').length;
+            const next = run.nodes.find((node) => node.status !== 'done');
+            const mine = run.nodes.filter((node) => node.ownerRole === currentRole);
+            const visible = currentRole === 'monitor' || currentRole === 'secretary';
             const stuck = run.nodes.filter((node) => node.status !== 'done').sort((a, b) => b.days - a.days)[0];
+            const canComplete = next && (next.ownerRole === currentRole || currentRole === 'monitor');
+
             return (
-              <Card key={run.id}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-headline text-ink">{run.title}</h2>
-                      <Chip tone={STATUS_TONE[run.status]}>{STATUS_LABEL[run.status]}</Chip>
-                      <Chip tone="muted">模板：{run.template}</Chip>
-                    </div>
-                    <p className="mt-1 text-footnote text-muted">
-                      发起人 {run.createdByName}（{roleName(run.createdBy)}） · 创建于{' '}
-                      {new Date(run.createdAt).toLocaleDateString('zh-CN')}
-                    </p>
-                    {run.reviewNote && <p className="mt-1 text-footnote text-danger">驳回原因：{run.reviewNote}</p>}
+              <Card key={run.id} padded={false} className="overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/workflow/${run.id}`)}
+                  className="block w-full px-5 pb-4 pt-5 text-left transition-colors hover:bg-[rgba(120,120,128,0.05)]"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-headline text-ink">{run.title}</h2>
+                    <Chip tone={WORKFLOW_STATUS_TONE[run.status]}>{WORKFLOW_STATUS_LABEL[run.status]}</Chip>
+                    <Chip tone="muted">{run.template}</Chip>
+                    <ChevronRight size={15} className="ml-auto text-faint" />
                   </div>
+
+                  <p className="mt-1 text-footnote text-muted">
+                    {run.createdByName}（{roleName(run.createdBy)}）发起 · {total} 个节点 · 已完成 {done}/{total}
+                  </p>
+
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-pill bg-[rgba(120,120,128,0.16)]">
+                    <div
+                      className="h-full rounded-pill bg-accent transition-[width] duration-300"
+                      style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    {(visible ? run.nodes : mine).slice(0, 4).map((node, index) => (
+                      <span key={node.id} className="flex items-center gap-1.5">
+                        {index > 0 && <ArrowRight size={12} className="text-faint" />}
+                        <span
+                          className={`rounded-[8px] border px-2 py-1 text-tiny ${
+                            node.status === 'done'
+                              ? 'border-[rgba(52,199,89,0.3)] bg-[rgba(52,199,89,0.08)] text-muted'
+                              : node.status === 'doing'
+                                ? 'border-accent/40 bg-accentSoft text-ink'
+                                : 'border-line bg-surface2 text-muted'
+                          }`}
+                        >
+                          {node.title}
+                          <span className="ml-1 text-[10px] text-faint">{roleName(node.ownerRole)}</span>
+                        </span>
+                      </span>
+                    ))}
+                    {(visible ? total : mine.length) > 4 && (
+                      <span className="text-tiny text-faint">+{(visible ? total : mine.length) - 4}</span>
+                    )}
+                  </div>
+
+                  {next && (
+                    <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-muted">
+                      <Clock size={12} className="text-faint" />
+                      当前节点：{next.title}
+                      <span className="text-faint">· {roleName(next.ownerRole)}</span>
+                      {next.dueAt && (
+                        <span className={isOverdue(next.dueAt, next.status) ? 'text-danger' : 'text-faint'}>
+                          · 截止 {next.dueAt}
+                          {isOverdue(next.dueAt, next.status) ? '（已逾期）' : ''}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {run.reviewNote && <p className="mt-1.5 text-footnote text-danger">驳回原因：{run.reviewNote}</p>}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
                   {stuck && run.status === 'running' && (
                     <Chip tone="warn">
                       <Clock size={11} /> 卡在「{stuck.title}」· 已运行 {elapsedDays(run.createdAt)} 天
                     </Chip>
                   )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                  {visibleNodes.map((node, index) => (
-                    <div key={node.id} className="flex items-center gap-1.5">
-                      {index > 0 && <ArrowRight size={13} className="text-faint" />}
-                      <div
-                        className={`rounded-panel border px-2.5 py-1.5 ${
-                          node.status === 'done'
-                            ? 'border-[rgba(52,199,89,0.3)] bg-[rgba(52,199,89,0.08)]'
-                            : node.status === 'doing'
-                              ? 'border-[rgba(0,113,227,0.3)] bg-accentSoft'
-                              : 'border-line bg-surface2'
-                        }`}
+                  {run.status === 'pending_review' && currentRole !== 'monitor' && (
+                    <Chip tone="warn">待班长审核后运行</Chip>
+                  )}
+                  {next && run.status === 'running' && !canComplete && (
+                    <Chip tone="muted">等待 {roleName(next.ownerRole)} 处理</Chip>
+                  )}
+                  <div className="ml-auto flex items-center gap-2">
+                    {next && run.status === 'running' && canComplete && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          completeNode(run.id, next.id);
+                          toast(`已完成「${next.title}」`, { tone: 'ok' });
+                        }}
                       >
-                        <p className="text-tiny text-ink">{node.title}</p>
-                        <p className="text-[10px] text-faint">
-                          {roleName(node.ownerRole)} ·{' '}
-                          {node.status === 'done' ? '已完成' : node.status === 'doing' ? '进行中' : '未开始'}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {run.status === 'running' && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {visibleNodes
-                      .filter((node) => node.status !== 'done')
-                      .slice(0, 1)
-                      .map((node) =>
-                        node.ownerRole === currentRole || currentRole === 'monitor' ? (
-                          <Button
-                            key={node.id}
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              completeNode(run.id, node.id);
-                              toast(`已完成「${node.title}」`, { tone: 'ok' });
-                            }}
-                          >
-                            <Check size={13} /> 完成「{node.title}」
-                          </Button>
-                        ) : (
-                          <Chip key={node.id} tone="muted">
-                            等待 {roleName(node.ownerRole)} 处理
-                          </Chip>
-                        ),
-                      )}
+                        <Check size={13} /> 完成「{next.title}」
+                      </Button>
+                    )}
+                    <Button size="sm" variant="quiet" onClick={() => navigate(`/workflow/${run.id}`)}>
+                      设置 <ChevronRight size={13} />
+                    </Button>
                   </div>
-                )}
-                {run.status === 'pending_review' && currentRole !== 'monitor' && (
-                  <p className="mt-3 text-footnote text-warn">流程待班长审核，通过后才会开始运行。</p>
-                )}
+                </div>
               </Card>
             );
           })}
@@ -309,54 +327,147 @@ export function WorkflowPage() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={resetCreate}
         title="新建工作流"
-        desc={
-          currentRole === 'secretary' && !autoApprove
-            ? '你发起的流程需要班长审核通过后才会运行'
-            : '选择模板后将自动生成节点与负责人'
-        }
         footer={
           <>
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button variant="ghost" size="sm" onClick={resetCreate}>
               取消
             </Button>
-            <Button size="sm" onClick={create}>
+            <Button size="sm" onClick={create} disabled={mode === 'custom' && validDrafts.length < 2}>
               创建流程
             </Button>
           </>
         }
       >
-        <div className="grid gap-3 pb-2">
+        <div className="grid gap-3.5 pb-2">
+          <Segmented<CreateMode>
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'preset', label: '预设工作流' },
+              { value: 'custom', label: '自定义节点' },
+            ]}
+          />
+
           <label className="block">
             <span className="mb-1 block text-footnote text-muted">流程名称</span>
             <input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="留空则按模板自动命名"
-              className="h-[42px] w-full rounded-field border border-line bg-surface2 px-3 text-subhead outline-none focus:border-accent focus:bg-surface"
+              placeholder={mode === 'preset' ? `留空则使用「${preset.name}」` : '例如：运动会报名与物资准备'}
+              maxLength={40}
+              className="h-[42px] w-full rounded-field border border-line bg-surface2 px-3 text-subhead text-ink outline-none focus:border-accent focus:bg-surface"
             />
           </label>
-          <div>
-            <span className="mb-1.5 block text-footnote text-muted">选择模板</span>
+
+          {mode === 'preset' ? (
             <div className="grid gap-1.5">
-              {TEMPLATES.map((item) => (
+              {WORKFLOW_PRESETS.map((item) => (
                 <button
-                  key={item.name}
+                  key={item.id}
                   type="button"
-                  onClick={() => setTemplate(item.name)}
-                  className={`flex items-center gap-2 rounded-panel border px-3 py-2 text-left transition-colors ${
-                    template === item.name
-                      ? 'border-accent bg-accentSoft'
-                      : 'border-line hover:border-lineStrong'
+                  onClick={() => setPresetId(item.id)}
+                  className={`rounded-panel border px-3 py-2.5 text-left transition-colors ${
+                    presetId === item.id ? 'border-accent bg-accentSoft' : 'border-line hover:border-lineStrong'
                   }`}
                 >
-                  <span className="flex-1 text-subhead text-ink">{item.name}</span>
-                  <span className="text-tiny text-faint">{item.nodes.length} 个节点</span>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 text-subhead text-ink">{item.name}</span>
+                    <span className="text-tiny text-faint">{item.nodes.length} 个节点</span>
+                  </div>
+                  <p className="mt-0.5 text-tiny text-muted">{item.desc}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {item.nodes.map((node) => (
+                      <span key={node.title} className="rounded-[6px] bg-surface px-1.5 py-0.5 text-[11px] text-muted">
+                        {node.title} · {roleName(node.ownerRole)}
+                      </span>
+                    ))}
+                  </div>
                 </button>
               ))}
             </div>
-          </div>
+          ) : (
+            <div className="grid gap-2">
+              {drafts.map((draft, index) => (
+                <div key={draft.key} className="rounded-panel border border-line bg-surface2 p-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accentSoft text-[11px] font-semibold text-accent">
+                      {index + 1}
+                    </span>
+                    <input
+                      value={draft.title}
+                      onChange={(event) =>
+                        setDrafts((list) =>
+                          list.map((item) =>
+                            item.key === draft.key ? { ...item, title: event.target.value } : item,
+                          ),
+                        )
+                      }
+                      placeholder="节点名称，例如：收集报名表"
+                      maxLength={40}
+                      className="h-9 min-w-0 flex-1 rounded-field border border-line bg-surface px-2.5 text-subhead text-ink outline-none focus:border-accent"
+                    />
+                    {drafts.length > 2 && (
+                      <button
+                        type="button"
+                        aria-label="删除节点"
+                        onClick={() => setDrafts((list) => list.filter((item) => item.key !== draft.key))}
+                        className="icon-btn border-transparent text-faint hover:text-danger"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <select
+                      value={draft.ownerRole}
+                      onChange={(event) =>
+                        setDrafts((list) =>
+                          list.map((item) =>
+                            item.key === draft.key ? { ...item, ownerRole: event.target.value as RoleId } : item,
+                          ),
+                        )
+                      }
+                      aria-label="负责班委"
+                      className="h-9 w-full rounded-field border border-line bg-surface px-2 text-footnote text-ink outline-none focus:border-accent"
+                    >
+                      {roleOptions.map((role) => (
+                        <option key={role} value={role}>
+                          {roleName(role)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={draft.dueAt}
+                      onChange={(event) =>
+                        setDrafts((list) =>
+                          list.map((item) =>
+                            item.key === draft.key ? { ...item, dueAt: event.target.value } : item,
+                          ),
+                        )
+                      }
+                      aria-label="截止时间"
+                      className="h-9 w-full rounded-field border border-line bg-surface px-2 text-footnote text-ink outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+              ))}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const dates = defaultDueDates(drafts.length + 1);
+                  setDrafts((list) => [...list, newDraft(currentRole, dates[dates.length - 1])]);
+                }}
+                className="justify-center"
+              >
+                <Plus size={14} /> 添加节点
+              </Button>
+              <p className="text-tiny text-faint">至少 2 个节点才能串联成流程，创建后仍可在设置页拖拽调整顺序。</p>
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -392,7 +503,7 @@ export function WorkflowPage() {
           value={rejectNote}
           onChange={(event) => setRejectNote(event.target.value)}
           placeholder="例如：材料收集节点缺少负责人"
-          className="mb-2 w-full resize-none rounded-field border border-line bg-surface2 px-3 py-2 text-subhead outline-none focus:border-accent focus:bg-surface"
+          className="mb-2 w-full resize-none rounded-field border border-line bg-surface2 px-3 py-2 text-subhead text-ink outline-none focus:border-accent focus:bg-surface"
         />
       </Modal>
     </div>

@@ -5,16 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="ClassControl 班宝 · 按岗位自动装配的班级工作台" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>ClassControl 班宝</title>
     <script>
-      // 跟随系统外观，不提供应用内独立开关（遵循 Apple HIG）
+      // 首屏前先按上次保存的模式落主题，避免亮暗闪烁（详细配色由 themeStore 应用）
       (function () {
         try {
-          var mql = window.matchMedia('(prefers-color-scheme: dark)');
-          document.documentElement.dataset.theme = mql.matches ? 'dark' : 'light';
-          mql.addEventListener('change', function (e) {
-            document.documentElement.dataset.theme = e.matches ? 'dark' : 'light';
-          });
+          var raw = localStorage.getItem('classcontrol.theme.v1');
+          var mode = raw ? (JSON.parse(raw).state || {}).mode : 'light';
+          document.documentElement.dataset.theme = mode === 'dark' ? 'dark' : 'light';
         } catch (e) {
           document.documentElement.dataset.theme = 'light';
         }

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { BrandMark } from '@/components/BrandMark';
 import { useAppStore } from '@/store/appStore';
 import { useScopeSummary, useVisibleNav } from '@/hooks/useVisibleNav';
 import { roleName } from '@/core/roles';
@@ -20,14 +21,19 @@ export function Sidebar() {
     <div className="flex h-full flex-col">
       <div className={clsx('flex items-start gap-2 px-4 pb-2 pt-5', collapsed && 'lg:justify-center lg:px-2')}>
         {collapsed ? (
-          <p className="hidden text-[14px] font-semibold tracking-[-0.01em] text-ink lg:block">班宝</p>
+          <span className="hidden lg:block">
+            <BrandMark size={30} />
+          </span>
         ) : (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-              ClassControl 班宝
-            </p>
-            <p className="mt-0.5 truncate text-tiny text-faint">{className}</p>
-          </div>
+          <>
+            <BrandMark size={30} className="mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+                ClassControl 班宝
+              </p>
+              <p className="mt-0.5 truncate text-tiny text-faint">{className}</p>
+            </div>
+          </>
         )}
         <button
           type="button"

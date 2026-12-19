@@ -118,7 +118,12 @@ export function buildModuleContext(module: AiModuleKey): string {
         流程: data.workflows.slice(0, 10).map((run) => ({
           标题: run.title,
           状态: run.status,
-          节点: run.nodes.map((node) => ({ 名称: node.title, 负责人: node.ownerRole, 状态: node.status })),
+          节点: run.nodes.map((node) => ({
+            名称: node.title,
+            负责人: node.ownerRole,
+            状态: node.status,
+            截止: node.dueAt ?? null,
+          })),
         })),
       });
     default:

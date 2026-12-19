@@ -46,6 +46,9 @@ const CarePage = lazy(() => import('@/pages/CarePage').then((m) => ({ default: m
 const ThemePage = lazy(() => import('@/pages/ThemePage').then((m) => ({ default: m.ThemePage })));
 const AiPage = lazy(() => import('@/pages/AiPage').then((m) => ({ default: m.AiPage })));
 const RolesPage = lazy(() => import('@/pages/RolesPage').then((m) => ({ default: m.RolesPage })));
+const WorkflowDetailPage = lazy(() =>
+  import('@/pages/WorkflowDetailPage').then((m) => ({ default: m.WorkflowDetailPage })),
+);
 const AuditPage = lazy(() => import('@/pages/AuditPage').then((m) => ({ default: m.AuditPage })));
 const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const StoragePage = lazy(() => import('@/pages/StoragePage').then((m) => ({ default: m.StoragePage })));
@@ -163,6 +166,18 @@ export function AppRouter() {
               }
             />
           ))}
+          <Route
+            path="workflow/:id"
+            element={
+              <ModuleGate module="workflow">
+                <ErrorBoundary label="流程设置">
+                  <Suspense fallback={<RouteFallback />}>
+                    <WorkflowDetailPage />
+                  </Suspense>
+                </ErrorBoundary>
+              </ModuleGate>
+            }
+          />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

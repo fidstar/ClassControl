@@ -8,6 +8,8 @@ export interface WorkflowNodeRun {
   ownerRole: RoleId;
   status: 'pending' | 'doing' | 'done';
   days: number;
+  /** 节点截止日期 YYYY-MM-DD；为空表示未设置 */
+  dueAt?: string;
 }
 
 export interface WorkflowRun {
@@ -95,6 +97,11 @@ interface DataState {
   addWorkflow: (run: Omit<WorkflowRun, 'id' | 'createdAt'>) => void;
   reviewWorkflow: (id: string, pass: boolean, note?: string) => void;
   completeNode: (workflowId: string, nodeId: string) => void;
+  /** 改流程标题 */
+  renameWorkflow: (id: string, title: string) => void;
+  /** 整体替换节点（排序、增删、改负责人/截止时间都走这里） */
+  setWorkflowNodes: (id: string, nodes: WorkflowNodeRun[]) => void;
+  removeWorkflow: (id: string) => void;
 
   addInspections: (records: Omit<InspectionRecord, 'id' | 'uploadedAt'>[]) => void;
   removeInspection: (id: string) => void;
@@ -167,6 +174,23 @@ export const useDataStore = create<DataState>()(
             return { ...run, nodes, status: allDone ? 'done' : run.status };
           }),
         })),
+
+      renameWorkflow: (id, title) =>
+        set((state) => ({
+          workflows: state.workflows.map((run) => (run.id === id ? { ...run, title: title.trim() || run.title } : run)),
+        })),
+
+      setWorkflowNodes: (id, nodes) =>
+        set((state) => ({
+          workflows: state.workflows.map((run) => {
+            if (run.id !== id) return run;
+            const allDone = nodes.length > 0 && nodes.every((node) => node.status === 'done');
+            return { ...run, nodes, status: allDone ? 'done' : run.status === 'done' ? 'running' : run.status };
+          }),
+        })),
+
+      removeWorkflow: (id) =>
+        set((state) => ({ workflows: state.workflows.filter((run) => run.id !== id) })),
 
       addInspections: (records) =>
         set((state) => ({
