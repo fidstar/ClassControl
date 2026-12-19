@@ -255,7 +255,7 @@ export function AnnouncementEditor({ open, initial, onClose, onSave }: Announcem
               onClick={() => fileRef.current?.click()}
               className="flex w-full items-center justify-center gap-2 rounded-field border border-dashed border-line bg-surface2 py-3 text-footnote text-muted transition-colors hover:border-accent hover:text-accent"
             >
-              <Paperclip size={14} /> 添加附件（演示：仅记录文件名）
+              <Paperclip size={14} /> 添加附件
             </button>
           ) : (
             <div className="grid gap-1.5">

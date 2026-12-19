@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { SEED_STUDENTS } from '@/mocks/seed';
 
-/** 成绩明细：只落在本页自己的数据层，不进入 src/store，也不进 Git 同步 */
+/** 成绩明细：只落在本页自己的数据层，不进入 src/store，也不进 Git 同步范围 */
 export interface GradeRow {
   studentId: string;
   studentNo: string;
@@ -46,47 +45,12 @@ export const DIST_BUCKETS = [
   { label: '90-100', min: 90, max: 100 },
 ];
 
-function hashKey(key: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < key.length; index += 1) {
-    hash ^= key.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return Math.abs(hash);
-}
-
-function seedExams(): GradeExam[] {
-  const defs = [
-    { exam: '第一次月考', boost: 0, daysAgo: 28 },
-    { exam: '期中考试', boost: 6, daysAgo: 14 },
-  ];
-  return defs.map((def, index) => ({
-    id: `exam-seed-${index + 1}`,
-    term: DEFAULT_TERM,
-    exam: def.exam,
-    subjects: [...GRADE_SUBJECTS],
-    source: '种子数据（化名，非真实成绩）',
-    importedAt: new Date(Date.now() - def.daysAgo * 86400000).toISOString(),
-    rows: SEED_STUDENTS.map((student) => ({
-      studentId: student.id,
-      studentNo: student.studentNo,
-      name: student.name,
-      scores: Object.fromEntries(
-        GRADE_SUBJECTS.map((subject) => [
-          subject,
-          Math.min(100, 52 + (hashKey(`${student.id}-${subject}-${def.exam}`) % 46) + def.boost),
-        ]),
-      ),
-    })),
-  }));
-}
-
 const uid = () => `exam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 export const useGradesStore = create<GradesState>()(
   persist(
     (set) => ({
-      exams: seedExams(),
+      exams: [],
       addExam: (exam) =>
         set((state) => {
           // 同一学期、同一场考试重复导入时覆盖，避免出现重复序列
@@ -96,7 +60,7 @@ export const useGradesStore = create<GradesState>()(
       removeExam: (id) => set((state) => ({ exams: state.exams.filter((item) => item.id !== id) })),
     }),
     {
-      name: 'classcontrol.grades.v1',
+      name: 'classcontrol.grades.v2',
       version: 1,
       // 结构未变：直通迁移，避免 zustand 因缺少 migrate 丢弃旧数据
       migrate: (state) => state as never,

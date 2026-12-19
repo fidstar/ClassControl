@@ -150,7 +150,7 @@ export function WorkflowPage() {
       <PageHeader
         eyebrow="SECTION 05 · 工作流"
         title="串联工作流"
-        desc="只有班长与团支书可以搭建流程；团支书发起的流程默认需要班长审核，班长可在设置中为其开放免审核。"
+        desc="班长与团支书可搭建流程，团支书发起需班长审核。"
         actions={
           canBuild ? (
             <Button size="sm" onClick={() => setOpen(true)}>

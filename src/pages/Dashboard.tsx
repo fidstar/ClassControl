@@ -1,14 +1,10 @@
-import { ArrowRight, CalendarClock, CheckCircle2, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, CalendarClock, CheckCircle2, Sparkles, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Avatar, Card, Chip, PageHeader, Skeleton, StatBlock } from '@/components/ui/primitives';
-import { useVisibleNav } from '@/hooks/useVisibleNav';
-import { api } from '@/api/client';
+import { Button, Card, Chip, PageHeader, StatBlock } from '@/components/ui/primitives';import { useVisibleNav } from '@/hooks/useVisibleNav';
 import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useClassMetrics } from '@/store/aggregate';
 import { rosterName } from '@/core/roster';
-import type { OverviewStats } from '@/types';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -44,20 +40,6 @@ export function Dashboard() {
   const className = useAppStore((s) => s.className);
   const groups = useVisibleNav();
   const metrics = useClassMetrics();
-  const [stats, setStats] = useState<OverviewStats | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .overview()
-      .then((data) => {
-        if (alive) setStats(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const shortcuts = groups
     .flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })))
@@ -69,7 +51,7 @@ export function Dashboard() {
       <PageHeader
         eyebrow={new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
         title={`${greeting()}，${roleName(currentRole)} ${rosterName(currentRole)}`}
-        desc={`${className} · 当前以「${roleName(currentRole)}」身份查看，所有卡片与入口均按该岗位权限装配。`}
+        desc={`${className || '班级'} · 当前身份：${roleName(currentRole)}`}
         actions={
           <Chip tone="ok">
             <CheckCircle2 size={12} /> 本机数据实时更新
@@ -77,17 +59,28 @@ export function Dashboard() {
         }
       />
 
+      {metrics.studentCount === 0 && (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-accentSoft text-accent">
+              <Users size={18} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-subhead font-medium text-ink">先导入班级名册</p>
+              <p className="text-footnote text-muted">导入后，岗位、点名、成绩与档案会自动按名册匹配。</p>
+            </div>
+            <Link to="/students">
+              <Button size="sm">导入名册</Button>
+            </Link>
+          </div>
+        </Card>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats ? (
-          <>
-            <StatBlock label="待我处理" value={metrics.myTodoCount} unit="项" hint="指派或共享给我" />
-            <StatBlock label="已逾期" value={metrics.taskOverdue} unit="项" tone="danger" hint="逾期 2 天自动升级" />
-            <StatBlock label="班级待办" value={metrics.openTodoCount} unit="项" hint="全班未完成" />
-            <StatBlock label="班级人数" value={stats.studentCount} unit="人" hint="化名种子数据" />
-          </>
-        ) : (
-          Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[92px]" />)
-        )}
+        <StatBlock label="待我处理" value={metrics.myTodoCount} unit="项" hint="指派或共享给我" />
+        <StatBlock label="已逾期" value={metrics.taskOverdue} unit="项" tone="danger" hint="逾期 2 天自动升级" />
+        <StatBlock label="班级待办" value={metrics.openTodoCount} unit="项" hint="全班未完成" />
+        <StatBlock label="班级人数" value={metrics.studentCount} unit="人" hint="来自班级名册" />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
@@ -95,7 +88,7 @@ export function Dashboard() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-headline text-ink">我的工作区</h2>
-              <p className="mt-0.5 text-footnote text-muted">按「{roleName(currentRole)}」权限装配的可用入口</p>
+              <p className="mt-0.5 text-footnote text-muted">按「{roleName(currentRole)}」权限装配</p>
             </div>
             <Link to="/settings" className="text-footnote text-accent hover:underline">
               权限说明
@@ -136,19 +129,9 @@ export function Dashboard() {
           <h2 className="text-headline text-ink">班级健康度</h2>
           <p className="mt-0.5 text-footnote text-muted">聚合指标，不含个人明细</p>
           <div className="mt-5 grid gap-5">
-            {stats ? (
-              <>
-                <Meter label="本周出勤率" value={stats.attendanceRate} unit="%" />
-                <Meter label="任务完成率" value={metrics.taskDoneRate} unit="%" />
-                <Meter label="评价平均响应" value={stats.ticketResponseHours} unit="小时" />
-              </>
-            ) : (
-              <>
-                <Skeleton className="h-9" />
-                <Skeleton className="h-9" />
-                <Skeleton className="h-9" />
-              </>
-            )}
+            <Meter label="点名出勤率" value={metrics.attendanceRate} unit="%" />
+            <Meter label="任务完成率" value={metrics.taskDoneRate} unit="%" />
+            <Meter label="评价平均响应" value={metrics.ticketResponseHours} unit="小时" />
           </div>
           <div className="mt-5 flex items-start gap-2 rounded-panel bg-surface2 p-3">
             <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />

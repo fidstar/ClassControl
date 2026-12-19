@@ -1,8 +1,7 @@
 import { CheckCheck, Copy, Download, Plus, Search, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Card, Chip, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
-import { api } from '@/api/client';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { useAppStore } from '@/store/appStore';
@@ -27,7 +26,7 @@ export function RollcallPage() {
   const setRollcallDimmed = useDataStore((s) => s.setRollcallDimmed);
   const toast = useToastStore((s) => s.push);
 
-  const [students, setStudents] = useState<Student[]>([]);
+  const students = useDataStore((s) => s.students);
   const [activeId, setActiveId] = useState(rollcalls[0]?.id ?? '');
   const [mode, setMode] = useState<Mode>('student');
   const [keyword, setKeyword] = useState('');
@@ -35,10 +34,6 @@ export function RollcallPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState('');
-
-  useEffect(() => {
-    api.listStudents().then(setStudents).catch(() => setStudents([]));
-  }, []);
 
   const active = rollcalls.find((task) => task.id === activeId) ?? rollcalls[0];
   const dimmed = active?.dimmed ?? [];
@@ -137,7 +132,7 @@ export function RollcallPage() {
       <PageHeader
         eyebrow="SECTION 05 · 点名"
         title="点名"
-        desc="按任务独立保存状态。点击姓名卡片标记未到（置灰），支持检索、全选与名单导出。"
+        desc="按任务独立保存状态，点击姓名标记未到。"
         actions={
           <>
             <Chip tone="muted">{roleName(currentRole)}</Chip>

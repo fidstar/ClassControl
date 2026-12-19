@@ -24,6 +24,7 @@ export type RoleId =
 /** 模块标识（= 权限矩阵的行） */
 export type ModuleId =
   | 'dashboard'
+  | 'ai'
   | 'todos'
   | 'students'
   | 'profiles'
@@ -38,6 +39,7 @@ export type ModuleId =
   | 'dorm'
   | 'insights'
   | 'settings'
+  | 'theme'
   | 'audit';
 
 /**
@@ -52,8 +54,6 @@ export type ModuleId =
 export type Permission = 'full' | 'manage' | 'read' | 'scope' | 'edit' | 'none';
 
 export type Action = 'view' | 'create' | 'update' | 'delete' | 'approve' | 'export' | 'configure';
-
-export type DataScope = 'class' | 'dorm' | 'self' | 'assigned' | 'granted';
 
 export interface RoleDef {
   id: RoleId;
@@ -78,21 +78,6 @@ export interface Student {
   honors: string[];
 }
 
-export interface ClassSettings {
-  className: string;
-  term: string;
-  enabledRoles: RoleId[];
-  dormHeadScope: boolean;
-}
-
-export interface HandoverPreview {
-  roleId: RoleId;
-  taskCount: number;
-  approvalCount: number;
-  moduleIds: ModuleId[];
-  memberCount: number;
-}
-
 export interface AuditLog {
   id: string;
   at: string;
@@ -103,35 +88,6 @@ export interface AuditLog {
   result: 'ok' | 'fail';
 }
 
-export interface ApiEnvelope<T> {
-  code: number;
-  message: string;
-  data: T;
-  traceId: string;
-}
-
-export type ApiErrorCode =
-  | 0
-  | 40001
-  | 40101
-  | 40301
-  | 40302
-  | 40303
-  | 40401
-  | 40901
-  | 42901
-  | 50001;
-
-export interface OverviewStats {
-  pending: number;
-  overdue: number;
-  totalTodos: number;
-  attendanceRate: number;
-  taskDoneRate: number;
-  ticketResponseHours: number;
-  studentCount: number;
-}
-
 /** 班级信息（班长可自定义） */
 export interface ClassInfo {
   className: string;
@@ -139,14 +95,6 @@ export interface ClassInfo {
   slogan: string;
   masterName: string;
   note: string;
-}
-
-/** 岗位绑定口令：前 5 位班级前缀 + 后 5 位岗位码 */
-export interface RoleCode {
-  prefix: string;
-  roleCodes: Partial<Record<RoleId, string>>;
-  updatedAt: string;
-  boundRole: RoleId | null;
 }
 
 /** 待办清单条目 */

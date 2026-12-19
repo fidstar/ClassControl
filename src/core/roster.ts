@@ -1,11 +1,12 @@
 import { useDataStore } from '@/store/dataStore';
+import { roleName } from '@/core/roles';
 import type { RoleId, Student } from '@/types';
 
 /**
  * 身份 ↔ 名册的映射。
  *
- * 演示模式没有登录态，用「当前岗位」反查名册里担任该职务的同学；
- * 名册被导入覆盖后，这里会自动跟着变化，避免出现种子数据里的化名。
+ * 登录后由「当前岗位」反查名册里担任该职务的同学；
+ * 名册导入或更新后，这里会自动跟着变化。
  */
 function roster(): Student[] {
   return useDataStore.getState().students;
@@ -19,7 +20,7 @@ export function rosterName(roleId: RoleId): string {
     const fallback = plain ?? students[students.length - 1];
     return fallback?.name ?? '同学';
   }
-  return students.find((student) => student.roles.includes(roleId))?.name ?? '演示账号';
+  return students.find((student) => student.roles.includes(roleId))?.name ?? roleName(roleId);
 }
 
 /** 当前岗位对应的同学 id（用于回执已读、个人成绩） */

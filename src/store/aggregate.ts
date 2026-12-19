@@ -38,6 +38,12 @@ export interface ClassMetrics {
   gradeAvg: number | null;
   /** 未完成任务按截止时间排序的前 4 条（首页时间线使用） */
   upcoming: { title: string; role: RoleId; when: string }[];
+  /** 班级人数（名册导入后变化） */
+  studentCount: number;
+  /** 点名出勤率（按点名任务平均） */
+  attendanceRate: number;
+  /** 匿名评价平均首次回复时长（小时），无回复为 0 */
+  ticketResponseHours: number;
 }
 
 function isTaskOverdue(dueAt: string): boolean {
@@ -63,6 +69,9 @@ function dueLabel(dueAt: string): string {
 export function useClassMetrics(): ClassMetrics {
   const currentRole = useAppStore((s) => s.currentRole);
   const todos = useDataStore((s) => s.todos);
+  const students = useDataStore((s) => s.students);
+  const rollcalls = useDataStore((s) => s.rollcalls);
+  const tickets = useDataStore((s) => s.tickets);
   const announcements = useAnnouncementStore((s) => s.items);
   const tasks = useTaskStore((s) => s.items);
   const exams = useGradesStore((s) => s.exams);
@@ -113,6 +122,24 @@ export function useClassMetrics(): ClassMetrics {
     const receiptTotal = published.length;
     const receiptPending = unreadAnnouncements;
 
+    const attendanceRate = rollcalls.length
+      ? rollcalls.reduce((sum, task) => {
+          const total = students.length || 1;
+          return sum + ((total - task.dimmed.length) / total) * 100;
+        }, 0) / rollcalls.length
+      : 0;
+
+    const replied = tickets.filter((ticket) => ticket.repliedAt);
+    const ticketResponseHours = replied.length
+      ? replied.reduce(
+          (sum, ticket) =>
+            sum + Math.max(0, new Date(ticket.repliedAt as string).getTime() - new Date(ticket.createdAt).getTime()),
+          0,
+        ) /
+        replied.length /
+        3_600_000
+      : 0;
+
     return {
       receiptTotal,
       receiptPending,
@@ -133,6 +160,9 @@ export function useClassMetrics(): ClassMetrics {
         .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
         .slice(0, 4)
         .map((task) => ({ title: task.title, role: task.createdBy, when: dueLabel(task.dueAt) })),
+      studentCount: students.length,
+      attendanceRate,
+      ticketResponseHours: Math.round(ticketResponseHours * 10) / 10,
     };
-  }, [announcements, exams, currentRole, tasks, todos]);
+  }, [announcements, exams, currentRole, tasks, todos, students, rollcalls, tickets]);
 }

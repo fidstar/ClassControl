@@ -101,7 +101,7 @@ export function TodosPage() {
       <PageHeader
         eyebrow="SECTION 05 · 待办"
         title="待办清单"
-        desc="在月历上选一天添加待办，可设定提醒时刻，也可以共享给其他班委——被共享的条目会标注「共享」。"
+        desc="在月历上选一天添加待办，可设提醒并共享给其他班委。"
         actions={
           <Button
             size="sm"

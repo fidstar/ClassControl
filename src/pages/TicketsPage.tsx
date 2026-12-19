@@ -72,7 +72,7 @@ export function TicketsPage() {
       <PageHeader
         eyebrow="SECTION 05 · 评价"
         title="匿名评价"
-        desc="收集对班委工作的建议、评价与批评。所有岗位与同学都可提交，只有班长能看到并处理。"
+        desc="所有岗位与同学都可提交，仅班长可见并处理。"
         actions={
           <Chip tone={isMonitor ? 'accent' : 'muted'}>
             {isMonitor ? '班长 · 可处理' : `${roleName(currentRole)} · 仅可提交`}
