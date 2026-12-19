@@ -167,6 +167,9 @@ export const THEME_SPECS: ThemeSpec[] = [
 
 export type ThemeMode = 'light' | 'dark';
 
+/** 默认主题：青瓷 */
+export const DEFAULT_THEME_ID = 'celadon';
+
 /* ---------------- 颜色工具（HSV 与 Kotlin 版保持一致） ---------------- */
 
 function hexToRgb(hex: string): [number, number, number] {

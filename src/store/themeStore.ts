@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { cssVariables, themeSpecById, tokensFor } from '@/core/themes';
+import { cssVariables, DEFAULT_THEME_ID, themeSpecById, tokensFor } from '@/core/themes';
 import type { ThemeMode } from '@/core/themes';
 
 interface ThemeState {
@@ -23,7 +23,7 @@ export const useThemeStore = create<ThemeState>()(
   persist(
     (set, get) => ({
       mode: 'light',
-      themeId: 'default',
+      themeId: DEFAULT_THEME_ID,
       background: null,
       blur: 14,
 
@@ -48,14 +48,21 @@ export const useThemeStore = create<ThemeState>()(
         applyTheme();
       },
       reset: () => {
-        set({ mode: 'light', themeId: 'default', background: null, blur: 14 });
+        set({ mode: 'light', themeId: DEFAULT_THEME_ID, background: null, blur: 14 });
         applyTheme();
       },
     }),
     {
       name: 'classcontrol.theme.v1',
-      version: 1,
-      migrate: (state) => state as never,
+      version: 2,
+      migrate: (state, version) => {
+        const previous = (state ?? {}) as Partial<ThemeState>;
+        // v1 的默认主题是「砖红米色」，升级后未主动选过配色的一律换成青瓷
+        if (version < 2 && (!previous.themeId || previous.themeId === 'default')) {
+          return { ...previous, themeId: DEFAULT_THEME_ID } as never;
+        }
+        return previous as never;
+      },
     },
   ),
 );

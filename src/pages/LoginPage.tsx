@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Copy, KeyRound, Plus, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BrandMark } from '@/components/BrandMark';
 import { Button, Card, Segmented } from '@/components/ui/primitives';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { clearLocalData, startSync } from '@/store/sync';
@@ -118,12 +119,7 @@ export function LoginPage() {
     <div className="grid min-h-screen bg-bg lg:grid-cols-[1.1fr_1fr]">
       <div className="hidden flex-col justify-between bg-surface p-12 lg:flex">
         <div className="flex items-center gap-2.5">
-          <span
-            className="grid h-10 w-10 place-items-center rounded-[12px] text-[15px] font-semibold text-white"
-            style={{ background: 'linear-gradient(135deg,var(--accent),#bf5af2)' }}
-          >
-            班
-          </span>
+          <BrandMark size={40} />
           <span className="text-title2 text-ink">ClassControl 班宝</span>
         </div>
 
@@ -152,12 +148,7 @@ export function LoginPage() {
       <div className="grid place-items-center px-4 py-10">
         <div className="w-full max-w-[440px]">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <span
-              className="grid h-9 w-9 place-items-center rounded-[11px] text-[14px] font-semibold text-white"
-              style={{ background: 'linear-gradient(135deg,var(--accent),#bf5af2)' }}
-            >
-              班
-            </span>
+            <BrandMark size={36} />
             <span className="text-headline text-ink">ClassControl 班宝</span>
           </div>
 

@@ -43,7 +43,7 @@ export function Card({
   padded?: boolean;
 }) {
   return (
-    <div className={clsx('card', hover && 'card-hover', padded && 'p-6', className)}>{children}</div>
+    <div className={clsx('card', hover && 'card-hover', padded && 'p-4 sm:p-6', className)}>{children}</div>
   );
 }
 
@@ -225,15 +225,15 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-7 sm:gap-4">
+      <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.18em] text-accent">
+          <p className="mb-1.5 text-caption font-semibold uppercase tracking-[0.18em] text-accent sm:mb-2">
             {eyebrow}
           </p>
         )}
         <h1 className="text-title1 text-ink">{title}</h1>
-        {desc && <p className="mt-2 max-w-[64ch] text-subhead text-muted">{desc}</p>}
+        {desc && <p className="mt-1.5 max-w-[64ch] text-subhead text-muted sm:mt-2">{desc}</p>}
       </div>
       {actions && <div className="flex items-center gap-2.5">{actions}</div>}
     </div>

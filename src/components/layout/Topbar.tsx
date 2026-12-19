@@ -10,8 +10,10 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const setMobileNav = useAppStore((s) => s.setMobileNav);
   const mode = useThemeStore((s) => s.mode);
   const toggleMode = useThemeStore((s) => s.toggleMode);
-  const item = NAV_BY_PATH[location.pathname];
-  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.path === location.pathname));
+  const item =
+    NAV_BY_PATH[location.pathname] ??
+    Object.values(NAV_BY_PATH).find((entry) => location.pathname.startsWith(`${entry.path}/`));
+  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.path === item?.path));
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const isDark = mode === 'dark';
 
@@ -68,14 +70,6 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
       </div>
 
       <AccountMenu />
-
-      <span
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white"
-        style={{ background: 'linear-gradient(135deg,#0071e3,#bf5af2)' }}
-        title="当前账号"
-      >
-        班
-      </span>
     </header>
   );
 }

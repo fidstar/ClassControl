@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 
 const LETTER = /[A-Z]/;
@@ -96,8 +96,8 @@ export function CodeInput({
 
   const boxClass = (index: number) =>
     clsx(
-      'h-[52px] w-[38px] rounded-[10px] border text-center text-[20px] font-semibold uppercase tabular-nums transition-all duration-200 ease-apple sm:w-[44px]',
-      'bg-surface text-ink caret-accent outline-none',
+      'h-[46px] w-full min-w-0 max-w-[42px] justify-self-center rounded-[10px] border text-center text-[17px] font-semibold uppercase tabular-nums transition-all duration-200 ease-apple',
+      'bg-surface text-ink caret-accent outline-none sm:h-[52px] sm:max-w-[44px] sm:text-[20px]',
       invalid
         ? 'border-danger focus:border-danger focus:ring-4 focus:ring-[rgba(255,59,48,0.16)]'
         : 'border-lineStrong focus:border-accent focus:ring-4 focus:ring-[rgba(0,113,227,0.16)]',
@@ -106,15 +106,15 @@ export function CodeInput({
 
   return (
     <div
-      className="flex items-center gap-1.5 sm:gap-2"
+      className="grid w-full grid-cols-[repeat(5,minmax(0,1fr))_auto_repeat(5,minmax(0,1fr))] items-center gap-1 sm:gap-1.5"
       onPaste={onPaste}
       role="group"
       aria-label="十位岗位绑定口令"
     >
       {Array.from({ length: 10 }).map((_, index) => (
-        <div key={index} className="flex items-center gap-1.5 sm:gap-2">
+        <Fragment key={index}>
           {index === 5 && (
-            <span className="select-none px-0.5 text-title2 font-light text-faint" aria-hidden>
+            <span className="select-none px-0.5 text-subhead font-light text-faint sm:text-title2" aria-hidden>
               -
             </span>
           )}
@@ -135,7 +135,7 @@ export function CodeInput({
             className={boxClass(index)}
             maxLength={1}
           />
-        </div>
+        </Fragment>
       ))}
     </div>
   );
