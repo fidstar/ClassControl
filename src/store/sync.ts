@@ -119,8 +119,10 @@ function applySnapshot(raw: unknown): void {
     if (snapshot.aiPrompts && typeof snapshot.aiPrompts === 'object') {
       useAiStore.setState({ rolePrompts: snapshot.aiPrompts });
     }
-    lastPushed = JSON.stringify(snapshot);
-    lastPushedData = snapshot;
+    // 用本地重建出的快照做基准，保证字段顺序与后续 buildSnapshot 一致
+    const baseline = buildSnapshot();
+    lastPushed = JSON.stringify(baseline);
+    lastPushedData = baseline;
   } finally {
     applying = false;
   }
@@ -165,8 +167,15 @@ async function pushNow(): Promise<void> {
           changed.length ? changed : [...SYNC_PATHS],
         );
         lastRevision = retry.revision;
-        lastPushed = JSON.stringify(merged);
-        lastPushedData = merged;
+        const mergedRemote = (retry.data ?? merged) as unknown;
+        if (JSON.stringify(buildSnapshot()) === serialized) {
+          // 重试期间本地没有新改动：把合并结果写回本机，其他模块的更新也一起落地
+          applySnapshot(mergedRemote);
+        } else {
+          // 期间又有本地改动：保留本地版本，下一次防抖推送再带上这些改动
+          lastPushed = JSON.stringify(mergedRemote);
+          lastPushedData = mergedRemote;
+        }
         pendingPush = false;
         return;
       } catch (retryError) {
@@ -183,6 +192,11 @@ export async function pullNow(force = false): Promise<void> {
   const { token, storageReady } = useSessionStore.getState();
   if (!token || !storageReady) return;
   if (pendingPush && debounce) return;
+  // 之前推送失败留下的改动先重试；失败就暂不拉取，避免云端旧数据覆盖本地未同步内容
+  if (pendingPush && bootstrapDone) {
+    await pushNow();
+    if (pendingPush) return;
+  }
   try {
     const remote = await serverApi.getState(token);
     if (!force && remote.revision <= lastRevision) {
@@ -208,6 +222,7 @@ export async function pullNow(force = false): Promise<void> {
           useAnnouncementStore.setState({ items: [] });
           useTaskStore.setState({ items: [] });
           useGradesStore.setState({ exams: [] });
+          useAiStore.setState({ rolePrompts: {} });
         } finally {
           applying = false;
         }
@@ -255,6 +270,7 @@ export function clearLocalData(): void {
     useAnnouncementStore.setState({ items: [] });
     useTaskStore.setState({ items: [] });
     useGradesStore.setState({ exams: [] });
+    useAiStore.setState({ rolePrompts: {} });
     lastRevision = 0;
     lastPushed = '';
     lastPushedData = null;

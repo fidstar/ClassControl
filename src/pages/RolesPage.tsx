@@ -63,15 +63,17 @@ export function RolesPage() {
   const memberCount = useMemo(() => students.filter((s) => s.roles.length > 0).length, [students]);
   const countOf = (roleId: RoleId) => students.filter((s) => s.roles.includes(roleId)).length;
 
-  const patchRoles = async (next: RoleId[], auditAction: string, target: string) => {
+  const patchRoles = async (next: RoleId[], auditAction: string, target: string): Promise<boolean> => {
     try {
       await patchClass({ enabledRoles: next });
       pushAudit({ actor: '班长', action: auditAction, target, scope: '全班', result: 'ok' });
+      return true;
     } catch (error) {
       toast('保存失败', {
         tone: 'danger',
         desc: error instanceof ServerError ? error.message : '请检查网络后重试',
       });
+      return false;
     }
   };
 
@@ -96,16 +98,17 @@ export function RolesPage() {
   const confirmDisable = async () => {
     if (!preview) return;
     const roleId = preview.roleId;
-    await patchRoles(
+    const ok = await patchRoles(
       enabledRoles.filter((id) => id !== roleId),
       '停用岗位并移交权限',
       `${roleName(roleId)} → 移交 ${preview.taskCount} 项任务、${preview.approvalCount} 项审批、${preview.memberCount} 名成员`,
     );
+    setPreview(null);
+    if (!ok) return;
     if (currentRole === roleId) {
       toast('当前身份已被停用', { tone: 'warn', desc: '请使用班长口令重新登录' });
       useSessionStore.getState().logout();
     }
-    setPreview(null);
     toast(`${roleName(roleId)} 已停用`, {
       tone: 'ok',
       desc: `权限与 ${preview.taskCount + preview.approvalCount} 项在途事项已移交班长`,
@@ -113,7 +116,7 @@ export function RolesPage() {
   };
 
   const enableRole = async (roleId: RoleId) => {
-    await patchRoles([...enabledRoles, roleId], '启用岗位', roleName(roleId));
+    if (!(await patchRoles([...enabledRoles, roleId], '启用岗位', roleName(roleId)))) return;
     toast(`${roleName(roleId)} 已启用`, { tone: 'ok' });
   };
 
@@ -124,7 +127,7 @@ export function RolesPage() {
       toast('名册里还没有职务信息', { tone: 'warn', desc: '先导入名册，再按名册启用岗位' });
       return;
     }
-    await patchRoles(Array.from(present), '按名册启用岗位', `${present.size} 个岗位`);
+    if (!(await patchRoles(Array.from(present), '按名册启用岗位', `${present.size} 个岗位`))) return;
     toast('已按名册启用岗位', { tone: 'ok', desc: `共启用 ${present.size} 个岗位` });
   };
 

@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { canEdit } from '@/core/permissions';
+import { initialOf } from '@/core/roster';
 import { ROLES, roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
@@ -108,36 +109,6 @@ function cellText(value: unknown): string {
 
 function sortByNo(students: Student[]): Student[] {
   return [...students].sort((a, b) => a.studentNo.localeCompare(b.studentNo, undefined, { numeric: true }));
-}
-
-const pinyinCollator = (() => {
-  try {
-    return new Intl.Collator('zh-Hans-CN-u-co-pinyin', { sensitivity: 'base' });
-  } catch {
-    return null;
-  }
-})();
-
-const initialCache = new Map<string, string>();
-
-/** 取姓氏拼音首字母；无拼音排序能力时退回字符本身 */
-function initialOf(name: string): string {
-  const first = name.charAt(0);
-  const cached = initialCache.get(first);
-  if (cached) return cached;
-  let letter = first.toUpperCase();
-  if (pinyinCollator) {
-    for (let code = 65; code <= 90; code += 1) {
-      const test = String.fromCharCode(code);
-      if (pinyinCollator.compare(test, first) >= 0) {
-        letter = test;
-        break;
-      }
-    }
-    if (/^[A-Za-z]$/.test(first)) letter = first.toUpperCase();
-  }
-  initialCache.set(first, letter);
-  return letter;
 }
 
 function groupByInitial(students: Student[]): { letter: string; students: Student[] }[] {
@@ -531,6 +502,8 @@ export function StudentsPage() {
                 setMany(ids, !allSelected);
               }}
               onKeyDown={(event) => {
+                // 焦点在成员卡片上时由卡片自己处理键盘事件，避免冒泡后整间寝室一起切换
+                if (event.target !== event.currentTarget) return;
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
                   setMany(ids, !allSelected);
@@ -754,9 +727,11 @@ export function StudentsPage() {
               <Button size="sm" variant="ghost" onClick={() => setSampleOpen(true)}>
                 查看模板
               </Button>
-              <Button size="sm" onClick={() => fileRef.current?.click()}>
-                <Upload size={14} /> 导入名册
-              </Button>
+              {editable && (
+                <Button size="sm" onClick={() => fileRef.current?.click()}>
+                  <Upload size={14} /> 导入名册
+                </Button>
+              )}
             </div>
           </div>
         ) : visible.length === 0 ? (

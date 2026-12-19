@@ -46,7 +46,7 @@ export function ProfilesPage() {
     [students, keyword],
   );
 
-  const student = students.find((item) => item.id === selectedId) ?? students[0];
+  const student = students.find((item) => item.id === selectedId) ?? filtered[0] ?? students[0];
 
   const readable =
     currentRole === 'monitor' || currentRole === 'secretary'

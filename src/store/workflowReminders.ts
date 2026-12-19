@@ -1,4 +1,5 @@
 import { useDataStore } from '@/store/dataStore';
+import { todayIso } from '@/core/date';
 import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
 
@@ -11,11 +12,6 @@ import { rosterName } from '@/core/roster';
  */
 
 let running = false;
-
-function todayIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
 
 export function syncWorkflowReminders(): void {
   if (running) return;

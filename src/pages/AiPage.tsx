@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button, Card, Chip, PageHeader, Segmented, Switch } from '@/components/ui/primitives';
 import { serverApi, ServerError } from '@/api/server';
 import { AI_PROVIDERS, providerById } from '@/core/aiProviders';
+import { todayIso } from '@/core/date';
 import { canEdit } from '@/core/permissions';
 import { roleName, ROLES } from '@/core/roles';
 import { rosterName } from '@/core/roster';
@@ -66,11 +67,6 @@ function sliceJson(text: string, open: '[' | '{'): string | null {
 
 function isoDate(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback;
-}
-
-function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 function extractTodos(text: string): TodoDraft[] | null {
@@ -186,21 +182,24 @@ export function AiPage() {
   const clearPrompt = useAiStore((s) => s.clearPrompt);
 
   const [module, setModule] = useState<AiModuleKey>('todos');
-  const [promptDraft, setPromptDraft] = useState('');
+  /** 当前角色 + 模块的临时编辑稿；key 不匹配时回退到已保存的提示词 */
+  const [promptEdit, setPromptEdit] = useState<{ key: string; text: string } | null>(null);
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'test' | 'run' | null>(null);
 
   const def = providerById(provider);
   const config = configs[provider] ?? { baseUrl: def.baseUrl, model: def.models[0] ?? '', apiKey: '' };
+  const promptKey = `${currentRole}:${module}`;
   const customPrompt = rolePrompts[currentRole]?.[module] ?? '';
+  const promptValue = promptEdit && promptEdit.key === promptKey ? promptEdit.text : customPrompt;
   const systemPrompt = useMemo(
-    () => composeSystemPrompt(module, promptDraft || customPrompt),
-    [module, promptDraft, customPrompt],
+    () => composeSystemPrompt(module, promptValue),
+    [module, promptValue],
   );
   const todoDrafts = module === 'todos' ? extractTodos(result) : null;
-  const taskDrafts = module === 'tasks' ? extractTasks(result, today()) : null;
+  const taskDrafts = module === 'tasks' ? extractTasks(result, todayIso()) : null;
   const announcementDraft = module === 'announcements' ? extractAnnouncement(result) : null;
-  const workflowDrafts = module === 'workflow' ? extractWorkflowNodes(result, currentRole, today()) : null;
+  const workflowDrafts = module === 'workflow' ? extractWorkflowNodes(result, currentRole, todayIso()) : null;
   const canApplyTask = canEdit('tasks', currentRole);
   const canApplyAnnouncement = canEdit('announcements', currentRole);
   const canApplyWorkflow = canEdit('workflow', currentRole);
@@ -251,7 +250,7 @@ export function AiPage() {
 
   const applyTodos = () => {
     if (!todoDrafts) return;
-    const day = today();
+    const day = todayIso();
     todoDrafts.forEach((draft) => {
       addTodo({
         title: draft.title,
@@ -478,7 +477,6 @@ export function AiPage() {
                   type="button"
                   onClick={() => {
                     setModule(item.key);
-                    setPromptDraft('');
                     setResult('');
                   }}
                   className={`rounded-pill border px-2.5 py-1 text-tiny transition-colors ${
@@ -499,7 +497,7 @@ export function AiPage() {
                   type="button"
                   onClick={() => {
                     clearPrompt(currentRole, module);
-                    setPromptDraft('');
+                    setPromptEdit(null);
                   }}
                   className="flex items-center gap-1 text-tiny text-faint hover:text-ink"
                 >
@@ -508,8 +506,8 @@ export function AiPage() {
               </span>
               <textarea
                 rows={3}
-                value={promptDraft || customPrompt}
-                onChange={(event) => setPromptDraft(event.target.value)}
+                value={promptValue}
+                onChange={(event) => setPromptEdit({ key: promptKey, text: event.target.value })}
                 placeholder={defaultPrompt(module).split('\n')[1]}
                 className="w-full resize-none rounded-field border border-line bg-surface2 px-3 py-2 text-footnote leading-relaxed text-ink outline-none focus:border-accent focus:bg-surface"
               />
@@ -519,10 +517,11 @@ export function AiPage() {
               <Button
                 size="sm"
                 onClick={() => {
-                  setPrompt(currentRole, module, (promptDraft || customPrompt).trim());
+                  setPrompt(currentRole, module, promptValue.trim());
+                  setPromptEdit(null);
                   toast('风格已保存', { tone: 'ok' });
                 }}
-                disabled={!(promptDraft || customPrompt).trim()}
+                disabled={!promptValue.trim()}
               >
                 保存风格
               </Button>

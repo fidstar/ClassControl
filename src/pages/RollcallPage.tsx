@@ -5,6 +5,8 @@ import { Modal } from '@/components/ui/Modal';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { useAppStore } from '@/store/appStore';
+import { canEdit } from '@/core/permissions';
+import { initialOf } from '@/core/roster';
 import { roleName } from '@/core/roles';
 import type { Student } from '@/types';
 
@@ -27,6 +29,7 @@ export function RollcallPage() {
   const toast = useToastStore((s) => s.push);
 
   const students = useDataStore((s) => s.students);
+  const editable = canEdit('rollcall', currentRole);
   const [activeId, setActiveId] = useState(rollcalls[0]?.id ?? '');
   const [mode, setMode] = useState<Mode>('student');
   const [keyword, setKeyword] = useState('');
@@ -67,7 +70,7 @@ export function RollcallPage() {
   const groups = useMemo(() => {
     const map = new Map<string, Student[]>();
     filtered.forEach((student) => {
-      const key = alpha ? student.name.slice(0, 1) || '其他' : '全部';
+      const key = alpha ? initialOf(student.name) : '全部';
       const list = map.get(key) ?? [];
       list.push(student);
       map.set(key, list);
@@ -86,14 +89,21 @@ export function RollcallPage() {
   }, [filtered]);
 
   const toggle = (id: string) => {
-    if (!active) return;
+    if (!active || !editable) return;
     const next = dimmed.includes(id) ? dimmed.filter((item) => item !== id) : [...dimmed, id];
     setRollcallDimmed(active.id, next);
   };
 
+  const allFilteredDimmed = filtered.length > 0 && filtered.every((student) => dimmed.includes(student.id));
+
   const selectAll = () => {
-    if (!active) return;
-    setRollcallDimmed(active.id, dimmed.length === filtered.length ? [] : filtered.map((s) => s.id));
+    if (!active || !editable) return;
+    const ids = filtered.map((student) => student.id);
+    // 只增删当前筛选结果，保留被搜索/模式过滤掉的同学的未到标记
+    const next = allFilteredDimmed
+      ? dimmed.filter((id) => !ids.includes(id))
+      : Array.from(new Set([...dimmed, ...ids]));
+    setRollcallDimmed(active.id, next);
   };
 
   const absent = filtered.filter((student) => dimmed.includes(student.id));
@@ -135,7 +145,10 @@ export function RollcallPage() {
         desc="按任务独立保存状态，点击姓名标记未到。"
         actions={
           <>
-            <Chip tone="muted">{roleName(currentRole)}</Chip>
+            <Chip tone="muted">
+              {roleName(currentRole)}
+              {editable ? '' : ' · 只读'}
+            </Chip>
             <Button size="sm" variant="ghost" onClick={() => setExportOpen(true)}>
               <Download size={14} /> 导出名单
             </Button>
@@ -167,13 +180,15 @@ export function RollcallPage() {
             )}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => setNewOpen(true)}
-          className="flex h-9 items-center gap-1 rounded-pill border border-dashed border-lineStrong px-3 text-footnote text-muted transition-colors hover:text-ink"
-        >
-          <Plus size={13} /> 新建任务
-        </button>
+        {editable && (
+          <button
+            type="button"
+            onClick={() => setNewOpen(true)}
+            className="flex h-9 items-center gap-1 rounded-pill border border-dashed border-lineStrong px-3 text-footnote text-muted transition-colors hover:text-ink"
+          >
+            <Plus size={13} /> 新建任务
+          </button>
+        )}
       </div>
 
       <Card>
@@ -208,8 +223,8 @@ export function RollcallPage() {
           >
             按首字分组
           </button>
-          <Button size="sm" variant="ghost" onClick={selectAll}>
-            <CheckCheck size={14} /> {dimmed.length === filtered.length ? '取消全选' : '全选'}
+          <Button size="sm" variant="ghost" onClick={selectAll} disabled={!editable || filtered.length === 0}>
+            <CheckCheck size={14} /> {allFilteredDimmed ? '取消全选' : '全选'}
           </Button>
         </div>
 
@@ -232,15 +247,16 @@ export function RollcallPage() {
                   <button
                     key={dorm}
                     type="button"
+                    disabled={!editable}
                     onClick={() => {
-                      if (!active) return;
+                      if (!active || !editable) return;
                       const ids = members.map((student) => student.id);
                       const next = allDimmed
                         ? dimmed.filter((id) => !ids.includes(id))
                         : Array.from(new Set([...dimmed, ...ids]));
                       setRollcallDimmed(active.id, next);
                     }}
-                    className={`rounded-panel border p-3 text-left transition-all duration-200 ${
+                    className={`rounded-panel border p-3 text-left transition-all duration-200 disabled:cursor-not-allowed ${
                       allDimmed ? 'border-line bg-surface2 opacity-60' : 'border-line bg-surface hover:border-lineStrong'
                     }`}
                   >
@@ -278,8 +294,9 @@ export function RollcallPage() {
                         <button
                           key={student.id}
                           type="button"
+                          disabled={!editable}
                           onClick={() => toggle(student.id)}
-                          className={`min-h-[64px] rounded-panel border px-2 py-2.5 text-left transition-all duration-200 ${
+                          className={`min-h-[64px] rounded-panel border px-2 py-2.5 text-left transition-all duration-200 disabled:cursor-not-allowed ${
                             isDimmed
                               ? 'border-[rgba(255,59,48,0.2)] bg-[rgba(255,59,48,0.06)] opacity-70'
                               : 'border-line bg-surface hover:-translate-y-0.5 hover:border-lineStrong hover:shadow-sm'

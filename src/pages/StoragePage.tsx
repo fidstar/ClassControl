@@ -68,7 +68,11 @@ export function StoragePage() {
             className="mt-4 w-full"
             variant="ghost"
             onClick={async () => {
-              await useSessionStore.getState().refreshClass().catch(() => null);
+              const serverClass = await useSessionStore.getState().refreshClass().catch(() => null);
+              if (!serverClass?.storage.configured) {
+                toast('班长尚未完成存储配置，请稍后再试', { tone: 'warn' });
+                return;
+              }
               await pullNow(true);
               navigate('/dashboard', { replace: true });
             }}

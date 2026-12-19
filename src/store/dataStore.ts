@@ -162,15 +162,21 @@ export const useDataStore = create<DataState>()(
           workflows: state.workflows.map((run) => {
             if (run.id !== workflowId) return run;
             const doneIndex = run.nodes.findIndex((node) => node.id === nodeId);
+            if (doneIndex < 0) return run;
+            // 顺延：完成当前节点后，后面第一个未开始节点自动进入进行中
+            let nextIndex = -1;
+            for (let index = doneIndex + 1; index < run.nodes.length; index += 1) {
+              if (run.nodes[index].status === 'pending') {
+                nextIndex = index;
+                break;
+              }
+            }
             const nodes = run.nodes.map((node, index) => {
               if (index === doneIndex) return { ...node, status: 'done' as const };
-              // 顺延：完成当前节点后，下一个未开始节点自动进入进行中
-              if (index === doneIndex + 1 && node.status === 'pending') {
-                return { ...node, status: 'doing' as const };
-              }
+              if (index === nextIndex) return { ...node, status: 'doing' as const };
               return node;
             });
-            const allDone = nodes.every((node) => node.status === 'done');
+            const allDone = nodes.length > 0 && nodes.every((node) => node.status === 'done');
             return { ...run, nodes, status: allDone ? 'done' : run.status };
           }),
         })),
