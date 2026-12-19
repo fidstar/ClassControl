@@ -54,6 +54,11 @@ export default tseslint.config(
     },
   },
   {
+    files: ['server/node.ts'],
+    // 生产入口只运行在 Node 侧，启动日志需要用 console.log
+    rules: { 'no-console': 'off' },
+  },
+  {
     files: ['vite-plugin-api.mjs', 'scripts/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,

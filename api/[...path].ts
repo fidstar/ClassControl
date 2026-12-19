@@ -13,6 +13,13 @@ export const config = { runtime: 'edge' };
  */
 export default async function handler(request: Request): Promise<Response> {
   const env = process.env ?? {};
+  // 健康检查不依赖注册表：缺少变量时也要能确认函数已部署
+  if (new URL(request.url).pathname.replace(/\/$/, '') === '/api/health') {
+    return new Response(JSON.stringify({ ok: true, time: new Date().toISOString() }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
   const url = env.UPSTASH_REDIS_REST_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {

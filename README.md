@@ -10,14 +10,15 @@
 ```bash
 npm install
 npm run dev        # http://127.0.0.1:5180（含本地 /api）
-npm run typecheck  # 类型检查（含 server 与 api）
+npm run typecheck  # 类型检查（含 server、api 与 Node 入口）
 npm run lint       # ESLint（含 react-hooks 规则）
 npm test           # Vitest 单元测试
 npm run check:nav  # 导航 ↔ 路由一致性
-npm run build      # 生产构建，产物在 dist/
+npm run build      # 生产构建，产物在 dist/（含 Node 入口 dist/server.mjs）
+npm start          # 以 Node 20 单进程托管 dist 与 /api（需要环境变量）
 ```
 
-部署到 Vercel 的完整步骤见 [docs/部署.md](docs/部署.md)。
+部署到 Trae 托管站点 / Vercel 的完整步骤见 [docs/部署.md](docs/部署.md)。
 
 ## 功能
 
