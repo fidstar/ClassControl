@@ -6,6 +6,8 @@ import { Modal } from '@/components/ui/Modal';
 import { ServerError } from '@/api/server';
 import { ALL_NAV_ITEMS } from '@/core/nav';
 import { ROLES, roleName } from '@/core/roles';
+import { IS_DEMO } from '@/demo/config';
+import { DEMO_CODES, DEMO_PREFIX } from '@/demo/people';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useTaskStore } from '@/pages/tasks/store';
@@ -42,6 +44,9 @@ export function RolesPage() {
   const refreshClass = useSessionStore((s) => s.refreshClass);
   const prefix = useSessionStore((s) => s.prefix);
   const roleCodes = useSessionStore((s) => s.roleCodes);
+  /** 演示环境用内置口令展示，正式环境用班长从服务端拉取的口令 */
+  const shownPrefix = IS_DEMO ? DEMO_PREFIX : prefix;
+  const shownCodes = IS_DEMO ? DEMO_CODES : roleCodes;
 
   const [preview, setPreview] = useState<Preview | null>(null);
   const [infoDraft, setInfoDraft] = useState(classInfo);
@@ -50,7 +55,8 @@ export function RolesPage() {
   const [savingInfo, setSavingInfo] = useState(false);
 
   useEffect(() => {
-    // 班长登录后需要拿到班级前缀与各岗位口令
+    // 班长登录后需要拿到班级前缀与各岗位口令；演示环境没有服务端，用内置口令
+    if (IS_DEMO) return;
     void refreshClass().catch(() => undefined);
   }, [refreshClass]);
 
@@ -64,6 +70,12 @@ export function RolesPage() {
   const countOf = (roleId: RoleId) => students.filter((s) => s.roles.includes(roleId)).length;
 
   const patchRoles = async (next: RoleId[], auditAction: string, target: string): Promise<boolean> => {
+    if (IS_DEMO) {
+      // 演示环境直接改本地状态，保证岗位开关、权限变化等交互都能体验
+      useAppStore.setState({ enabledRoles: next });
+      pushAudit({ actor: '班长', action: auditAction, target, scope: '全班', result: 'ok' });
+      return true;
+    }
     try {
       await patchClass({ enabledRoles: next });
       pushAudit({ actor: '班长', action: auditAction, target, scope: '全班', result: 'ok' });
@@ -132,6 +144,10 @@ export function RolesPage() {
   };
 
   const rotateRoleCode = async (roleId: RoleId, mode: 'reset' | 'unbind') => {
+    if (IS_DEMO) {
+      toast('演示环境口令固定，不做实际重置', { tone: 'warn' });
+      return;
+    }
     try {
       await patchClass({ rotateRole: roleId });
       setRevealed((prev) => ({ ...prev, [roleId]: true }));
@@ -153,6 +169,11 @@ export function RolesPage() {
   };
 
   const rotatePrefix = async () => {
+    if (IS_DEMO) {
+      setShowPrefix(true);
+      toast('演示环境前缀固定，不做实际重置', { tone: 'warn' });
+      return;
+    }
     try {
       await patchClass({ rotatePrefix: true });
       setShowPrefix(true);
@@ -169,6 +190,13 @@ export function RolesPage() {
       return;
     }
     setSavingInfo(true);
+    if (IS_DEMO) {
+      setClassInfo(infoDraft);
+      pushAudit({ actor: '班长', action: '更新班级信息', target: infoDraft.className, scope: '全班', result: 'ok' });
+      toast('班级信息已保存', { tone: 'ok' });
+      setSavingInfo(false);
+      return;
+    }
     try {
       await patchClass({ className: infoDraft.className.trim(), term: infoDraft.term.trim() });
       setClassInfo(infoDraft);
@@ -298,7 +326,7 @@ export function RolesPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-panel bg-surface2 px-4 py-3">
           <span className="text-footnote text-muted">班级前缀</span>
           <span className="font-mono text-title2 tracking-[0.22em] text-accent">
-            {showPrefix ? prefix ?? '•••••' : '•••••'}
+            {showPrefix ? shownPrefix ?? '•••••' : '•••••'}
           </span>
           <button
             type="button"
@@ -318,7 +346,7 @@ export function RolesPage() {
 
         <div className="mt-4 grid gap-1.5">
           {enabledRoles.map((role) => {
-            const code = roleCodes?.[role] ?? '';
+            const code = shownCodes?.[role] ?? '';
             const isRevealed = Boolean(revealed[role]);
             return (
               <div
@@ -327,7 +355,7 @@ export function RolesPage() {
               >
                 <span className="w-[74px] shrink-0 text-footnote font-medium text-ink">{roleName(role)}</span>
                 <span className="font-mono text-footnote tracking-[0.18em] text-muted">
-                  {isRevealed && prefix ? `${prefix}-${code}` : '•••••-•••••'}
+                  {isRevealed && shownPrefix ? `${shownPrefix}-${code}` : '•••••-•••••'}
                 </span>
                 <button
                   type="button"

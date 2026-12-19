@@ -5,6 +5,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/primitives';
 import { NAV_GROUPS } from '@/core/nav';
+import { IS_DEMO } from '@/demo/config';
 import { ServerError } from '@/api/server';
 import { clearLocalData, startSync } from '@/store/sync';
 import { useSessionStore } from '@/store/sessionStore';
@@ -100,6 +101,8 @@ function RouteFallback() {
 function RequireSession({ children }: { children: ReactNode }) {
   const token = useSessionStore((s) => s.token);
   const storageReady = useSessionStore((s) => s.storageReady);
+  // 演示站点没有服务端：直接进入工作台，由本地示例数据驱动
+  if (IS_DEMO) return <>{children}</>;
   if (!token) return <Navigate to="/login" replace />;
   if (!storageReady) return <Navigate to="/storage" replace />;
   return <>{children}</>;
@@ -109,7 +112,7 @@ export function AppRouter() {
   const token = useSessionStore((s) => s.token);
 
   useEffect(() => {
-    if (!token) return;
+    if (IS_DEMO || !token) return;
     startSync();
     useSessionStore
       .getState()
@@ -130,17 +133,25 @@ export function AppRouter() {
         <Route
           path="/login"
           element={
-            <Suspense fallback={<RouteFallback />}>
-              <LoginPage />
-            </Suspense>
+            IS_DEMO ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <Suspense fallback={<RouteFallback />}>
+                <LoginPage />
+              </Suspense>
+            )
           }
         />
         <Route
           path="/storage"
           element={
-            <Suspense fallback={<RouteFallback />}>
-              <StoragePage />
-            </Suspense>
+            IS_DEMO ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <Suspense fallback={<RouteFallback />}>
+                <StoragePage />
+              </Suspense>
+            )
           }
         />
 

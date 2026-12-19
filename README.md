@@ -15,6 +15,7 @@ npm run lint       # ESLint（含 react-hooks 规则）
 npm test           # Vitest 单元测试
 npm run check:nav  # 导航 ↔ 路由一致性
 npm run build      # 生产构建，产物在 dist/（含 Node 入口 dist/server.mjs）
+npm run build:demo # 免登录演示版构建（示例数据，纯静态）
 npm start          # 以 Node 20 单进程托管 dist 与 /api（需要环境变量）
 ```
 

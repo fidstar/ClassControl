@@ -4,6 +4,8 @@ import { Button, Card, Chip, PageHeader, Segmented, Switch } from '@/components/
 import { serverApi, ServerError } from '@/api/server';
 import { AI_PROVIDERS, providerById } from '@/core/aiProviders';
 import { todayIso } from '@/core/date';
+import { IS_DEMO } from '@/demo/config';
+import { demoAiReply } from '@/demo/aiSamples';
 import { canEdit } from '@/core/permissions';
 import { roleName, ROLES } from '@/core/roles';
 import { rosterName } from '@/core/roster';
@@ -205,6 +207,13 @@ export function AiPage() {
   const canApplyWorkflow = canEdit('workflow', currentRole);
 
   const call = async (system: string, user: string) => {
+    // 演示站点没有服务端：直接返回与真实模型同结构的样例输出
+    if (IS_DEMO) {
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, 700);
+      });
+      return { text: demoAiReply(module) };
+    }
     if (!token) throw new Error('请先登录');
     return serverApi.aiChat(token, {
       provider,
@@ -218,6 +227,10 @@ export function AiPage() {
   };
 
   const testConnection = async () => {
+    if (IS_DEMO) {
+      toast('演示环境使用内置样例输出，无需配置模型', { tone: 'warn' });
+      return;
+    }
     setBusy('test');
     try {
       await call('你是连接测试助手，只回复四个字：连接成功。', '请回复：连接成功');
@@ -452,7 +465,7 @@ export function AiPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={busy !== null || !config.apiKey || !config.model}
+                disabled={busy !== null || (!IS_DEMO && (!config.apiKey || !config.model))}
                 onClick={testConnection}
               >
                 {busy === 'test' ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -469,6 +482,11 @@ export function AiPage() {
               </div>
               <Chip tone="muted">当前岗位：{roleName(currentRole)}</Chip>
             </div>
+            {IS_DEMO && (
+              <p className="mt-2 rounded-field bg-accentSoft px-3 py-2 text-tiny leading-relaxed text-accent">
+                演示环境使用内置样例输出，点「生成」即可体验完整的写入链路。
+              </p>
+            )}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
               {MODULES.map((item) => (
@@ -525,7 +543,7 @@ export function AiPage() {
               >
                 保存风格
               </Button>
-              <Button size="sm" onClick={run} disabled={busy !== null || !config.apiKey || !config.model}>
+              <Button size="sm" onClick={run} disabled={busy !== null || (!IS_DEMO && (!config.apiKey || !config.model))}>
                 {busy === 'run' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 {busy === 'run' ? '生成中…' : '生成'}
               </Button>

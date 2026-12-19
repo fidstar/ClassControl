@@ -1,8 +1,10 @@
-import { ChevronDown, LogOut, Palette, ShieldCheck, Store } from 'lucide-react';
+import { ChevronDown, LogOut, Palette, RotateCcw, ShieldCheck, Store } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { roleName } from '@/core/roles';
+import { ROLES, roleName } from '@/core/roles';
+import { IS_DEMO } from '@/demo/config';
+import { resetDemoData } from '@/demo/seed';
 import { useAppStore } from '@/store/appStore';
 import { clearLocalData, stopSync } from '@/store/sync';
 import { useSessionStore } from '@/store/sessionStore';
@@ -11,6 +13,8 @@ export function AccountMenu() {
   const navigate = useNavigate();
   const currentRole = useAppStore((s) => s.currentRole);
   const className = useAppStore((s) => s.className);
+  const enabledRoles = useAppStore((s) => s.enabledRoles);
+  const setRole = useAppStore((s) => s.setRole);
   const roleId = useSessionStore((s) => s.roleId);
   const logout = useSessionStore((s) => s.logout);
   const [open, setOpen] = useState(false);
@@ -65,9 +69,28 @@ export function AccountMenu() {
             <p className="truncate text-subhead font-medium text-ink">{roleName(currentRole)}</p>
             <p className="mt-0.5 truncate text-tiny text-faint">{className || '未命名班级'}</p>
           </div>
+          {IS_DEMO && (
+            <div className="border-b border-line px-3 py-2.5">
+              <label className="block">
+                <span className="mb-1 block text-tiny text-faint">切换演示身份</span>
+                <select
+                  value={currentRole}
+                  onChange={(event) => setRole(event.target.value as typeof currentRole)}
+                  aria-label="切换演示身份"
+                  className="h-8 w-full rounded-field border border-line bg-surface2 px-2 text-footnote text-ink outline-none focus:border-accent"
+                >
+                  {ROLES.filter((role) => enabledRoles.includes(role.id)).map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="p-1.5">
             <MenuLink to="/theme" icon={<Palette size={14} />} label="主题与背景" onNavigate={() => setOpen(false)} />
-            {roleId === 'monitor' && (
+            {!IS_DEMO && roleId === 'monitor' && (
               <MenuLink
                 to="/storage"
                 icon={<Store size={14} />}
@@ -81,16 +104,27 @@ export function AccountMenu() {
               label="岗位与权限"
               onNavigate={() => setOpen(false)}
             />
+            {IS_DEMO && (
+              <button
+                type="button"
+                onClick={() => resetDemoData()}
+                className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-footnote text-muted transition-colors hover:bg-[rgba(120,120,128,0.10)] hover:text-ink"
+              >
+                <RotateCcw size={14} /> 重置演示数据
+              </button>
+            )}
           </div>
-          <div className="border-t border-line p-1.5">
-            <button
-              type="button"
-              onClick={signOut}
-              className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-footnote text-muted transition-colors hover:bg-[rgba(120,120,128,0.10)] hover:text-danger"
-            >
-              <LogOut size={14} /> 退出登录
-            </button>
-          </div>
+          {!IS_DEMO && (
+            <div className="border-t border-line p-1.5">
+              <button
+                type="button"
+                onClick={signOut}
+                className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-footnote text-muted transition-colors hover:bg-[rgba(120,120,128,0.10)] hover:text-danger"
+              >
+                <LogOut size={14} /> 退出登录
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build && npm run build:node",
     "build:web": "tsc --noEmit && vite build",
     "build:node": "esbuild server/node.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/server.mjs",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
     "start": "node dist/server.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",

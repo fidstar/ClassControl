@@ -1,6 +1,7 @@
 import { Menu, Moon, Search, Sun } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { NAV_BY_PATH, NAV_GROUPS } from '@/core/nav';
+import { IS_DEMO } from '@/demo/config';
 import { useAppStore } from '@/store/appStore';
 import { useThemeStore } from '@/store/themeStore';
 import { AccountMenu } from './AccountMenu';
@@ -39,6 +40,14 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        {IS_DEMO && (
+          <span
+            className="hidden rounded-pill bg-accentSoft px-2.5 py-1 text-tiny font-medium text-accent sm:inline"
+            title="演示环境：数据只保存在当前浏览器，可随时重置"
+          >
+            演示环境
+          </span>
+        )}
         <button
           type="button"
           onClick={toggleMode}
