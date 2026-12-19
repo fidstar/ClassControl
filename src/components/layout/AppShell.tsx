@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
 import { useThemeStore } from '@/store/themeStore';
+import { startWorkflowReminders } from '@/store/workflowReminders';
 import { ToastHost } from '@/components/ui/ToastHost';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -28,6 +29,9 @@ export function AppShell() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [location.pathname]);
+
+  // 工作流节点到期自动生成催办待办（节点完成后自动勾选）
+  useEffect(() => startWorkflowReminders(), []);
 
   return (
     <div className="min-h-screen">

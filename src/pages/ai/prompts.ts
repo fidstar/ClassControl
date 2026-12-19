@@ -21,7 +21,7 @@ const MODULE_TASKS: Record<AiModuleKey, string> = {
   care:
     '根据关怀记录条数与覆盖情况，给出本周关怀跟进建议与需要避免的表述。只做事务建议，不做心理诊断。',
   workflow:
-    '根据班级当前流程（含节点负责人与截止时间），指出已逾期或有风险的节点，并给出应新增或调整的节点、负责人与截止日期建议。',
+    '根据班级当前流程（含节点负责人与截止时间），指出已逾期或有风险的节点，并给出可执行的流程节点建议。先输出 JSON 数组：[{"title":"节点名称","ownerRole":"monitor","dueAt":"YYYY-MM-DD"}]，ownerRole 必须取岗位 id：monitor/secretary/academic/psych/welfare/life/artsport/publicity/organize/girls/dormhead；数组后用不超过 80 字说明调整理由。',
   insights:
     '基于班级数据输出三条自然语言洞察，每条不超过 60 字，必须包含具体数字。',
 };

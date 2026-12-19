@@ -2,7 +2,7 @@ import { Construction, Lock } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { Card, Chip, PageHeader, Skeleton } from '@/components/ui/primitives';
 import { NAV_BY_PATH } from '@/core/nav';
-import { PERMISSION_LABEL, PERMISSION_TONE, permissionOf } from '@/core/permissions';
+import { PERMISSION_LABEL, permissionOf } from '@/core/permissions';
 import { useAppStore } from '@/store/appStore';
 import { roleName } from '@/core/roles';
 import type { ModuleId } from '@/types';
@@ -21,7 +21,7 @@ const MODULE_PLAN: Partial<Record<ModuleId, string[]>> = {
   insights: ['点名出勤、任务完成、评价响应、卫生达标四指标', '趋势与分布图表', 'AI 洞察生成三条自然语言结论'],
   tickets: ['全员可提交，数据结构不含提交人', '仅班长可回复与关闭', '涉及班长本人的评价走升级通道'],
   ledger: ['生活委员记账与导出公示', '班长、团支书、组织委员只读', '余额与月度趋势'],
-  audit: ['岗位开关、口令重置、权限变更留痕', '敏感数据查看记录', '正式版将移除该模块，改为后台留存'],
+  audit: ['岗位开关、口令重置、权限变更留痕', '敏感数据查看记录', '仅班长可读，不可编辑或删除'],
 };
 
 export function ModulePlaceholder() {

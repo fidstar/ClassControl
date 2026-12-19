@@ -4,7 +4,7 @@ import { Button, Card, Chip, PageHeader, Segmented, Switch } from '@/components/
 import { serverApi, ServerError } from '@/api/server';
 import { AI_PROVIDERS, providerById } from '@/core/aiProviders';
 import { canEdit } from '@/core/permissions';
-import { roleName } from '@/core/roles';
+import { roleName, ROLES } from '@/core/roles';
 import { rosterName } from '@/core/roster';
 import { useAnnouncementStore } from '@/pages/announcements/store';
 import type { AnnouncementScope } from '@/pages/announcements/types';
@@ -12,10 +12,12 @@ import { useTaskStore } from '@/pages/tasks/store';
 import type { TaskPriority } from '@/pages/tasks/types';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
+import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/store/toastStore';
 import { useAiStore } from '@/store/aiStore';
 import type { AiModuleKey, AiThinking } from '@/store/aiStore';
+import type { RoleId } from '@/types';
 import { buildModuleContext } from './ai/context';
 import { composeSystemPrompt, defaultPrompt } from './ai/prompts';
 
@@ -131,9 +133,41 @@ function extractAnnouncement(text: string): AnnouncementDraft | null {
   }
 }
 
+interface WorkflowNodeDraft {
+  title: string;
+  ownerRole: RoleId;
+  dueAt: string;
+}
+
+const ROLE_ID_SET = new Set<string>(ROLES.map((role) => role.id));
+
+/** 从模型输出里取出流程节点；负责人不在岗位表里时退回当前岗位 */
+function extractWorkflowNodes(text: string, fallbackRole: RoleId, fallbackDate: string): WorkflowNodeDraft[] | null {
+  const raw = sliceJson(text, '[');
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    const list = parsed
+      .map((item) => item as Record<string, unknown>)
+      .filter((item) => typeof item.title === 'string' && String(item.title).trim())
+      .map((item) => ({
+        title: String(item.title).trim().slice(0, 40),
+        ownerRole: ROLE_ID_SET.has(String(item.ownerRole)) ? (String(item.ownerRole) as RoleId) : fallbackRole,
+        dueAt: isoDate(item.dueAt, fallbackDate),
+      }));
+    return list.length >= 2 ? list : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AiPage() {
   const currentRole = useAppStore((s) => s.currentRole);
+  const autoApprove = useAppStore((s) => s.workflowAutoApprove);
+  const pushAudit = useAppStore((s) => s.pushAudit);
   const addTodo = useDataStore((s) => s.addTodo);
+  const addWorkflow = useDataStore((s) => s.addWorkflow);
   const addTask = useTaskStore((s) => s.addTask);
   const addAnnouncement = useAnnouncementStore((s) => s.addAnnouncement);
   const token = useSessionStore((s) => s.token);
@@ -166,8 +200,10 @@ export function AiPage() {
   const todoDrafts = module === 'todos' ? extractTodos(result) : null;
   const taskDrafts = module === 'tasks' ? extractTasks(result, today()) : null;
   const announcementDraft = module === 'announcements' ? extractAnnouncement(result) : null;
+  const workflowDrafts = module === 'workflow' ? extractWorkflowNodes(result, currentRole, today()) : null;
   const canApplyTask = canEdit('tasks', currentRole);
   const canApplyAnnouncement = canEdit('announcements', currentRole);
+  const canApplyWorkflow = canEdit('workflow', currentRole);
 
   const call = async (system: string, user: string) => {
     if (!token) throw new Error('请先登录');
@@ -267,6 +303,40 @@ export function AiPage() {
       publishAt: new Date().toISOString(),
     });
     toast('公告草稿已保存', { tone: 'ok', desc: '可在公告页继续编辑后发布' });
+  };
+
+  const applyWorkflow = () => {
+    if (!workflowDrafts) return;
+    const status: 'running' | 'pending_review' =
+      currentRole === 'monitor' || (currentRole === 'secretary' && autoApprove) ? 'running' : 'pending_review';
+    const name = `AI 生成流程 · ${new Date().toLocaleDateString('zh-CN')}`;
+    const nodes: WorkflowNodeRun[] = workflowDrafts.map((draft, index) => ({
+      id: `n${index + 1}`,
+      title: draft.title,
+      ownerRole: draft.ownerRole,
+      status: index === 0 ? 'doing' : 'pending',
+      days: 0,
+      dueAt: draft.dueAt,
+    }));
+    addWorkflow({
+      title: name,
+      template: 'AI 生成',
+      createdBy: currentRole,
+      createdByName: rosterName(currentRole),
+      status,
+      nodes,
+    });
+    pushAudit({
+      actor: rosterName(currentRole),
+      action: status === 'running' ? 'AI 创建并启动工作流' : 'AI 创建工作流并提交审核',
+      target: name,
+      scope: '工作流',
+      result: 'ok',
+    });
+    toast(status === 'running' ? '流程已创建并启动' : '已创建，等待班长审核', {
+      tone: status === 'running' ? 'ok' : 'warn',
+      desc: '可在工作流页继续拖拽调整节点',
+    });
   };
 
   const copyResult = async () => {
@@ -484,6 +554,11 @@ export function AiPage() {
                   {module === 'announcements' && announcementDraft && canApplyAnnouncement && (
                     <Button size="sm" onClick={applyAnnouncement}>
                       <ListPlus size={13} /> 存为公告草稿
+                    </Button>
+                  )}
+                  {module === 'workflow' && workflowDrafts && canApplyWorkflow && (
+                    <Button size="sm" onClick={applyWorkflow}>
+                      <ListPlus size={13} /> 生成 {workflowDrafts.length} 节点流程
                     </Button>
                   )}
                 </div>

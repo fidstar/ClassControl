@@ -1,5 +1,5 @@
 import { ArrowRight, CheckCircle2, Copy, KeyRound, Plus, ShieldCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/BrandMark';
 import { Button, Card, Segmented } from '@/components/ui/primitives';
@@ -25,7 +25,7 @@ export function LoginPage() {
   const [term, setTerm] = useState('');
   const [monitorCode, setMonitorCode] = useState('');
   /** 进入页面时就已登录（刷新场景）才自动跳转；创建过程中不打扰口令展示 */
-  const initialToken = useRef(useSessionStore.getState().token).current;
+  const [initialToken] = useState(() => useSessionStore.getState().token);
 
   useEffect(() => {
     if (!initialToken) return;

@@ -4,11 +4,14 @@ import type { RoleId } from '@/types';
 export class ServerError extends Error {
   code: string;
   status: number;
+  /** 冲突时携带服务端当前数据（用于合并重试） */
+  payload: unknown;
 
-  constructor(code: string, message: string, status: number) {
+  constructor(code: string, message: string, status: number, payload?: unknown) {
     super(message);
     this.code = code;
     this.status = status;
+    this.payload = payload;
   }
 }
 
@@ -30,7 +33,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
   }
   if (!response.ok) {
     const body = (payload ?? {}) as { code?: string; message?: string };
-    throw new ServerError(body.code ?? `HTTP_${response.status}`, body.message ?? '请求失败', response.status);
+    throw new ServerError(body.code ?? `HTTP_${response.status}`, body.message ?? '请求失败', response.status, payload);
   }
   return payload as T;
 }
@@ -76,6 +79,12 @@ export interface RemoteState {
   data: unknown | null;
 }
 
+export interface PutStateResult {
+  revision: number;
+  updatedAt: string;
+  data?: unknown;
+}
+
 export interface AiChatPayload {
   provider: string;
   baseUrl?: string;
@@ -115,10 +124,10 @@ export const serverApi = {
 
   getState: (token: string) => request<RemoteState>('/state', {}, token),
 
-  putState: (token: string, revision: number, data: unknown) =>
-    request<{ revision: number; updatedAt: string }>(
+  putState: (token: string, revision: number, data: unknown, changed: string[] = []) =>
+    request<PutStateResult>(
       '/state',
-      { method: 'PUT', body: JSON.stringify({ revision, data }) },
+      { method: 'PUT', body: JSON.stringify({ revision, data, changed }) },
       token,
     ),
 

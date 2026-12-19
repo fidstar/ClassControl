@@ -220,7 +220,7 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/audit',
         icon: ScrollText,
         part: 1,
-        desc: '仅班长可见；正式版将移除该模块',
+        desc: '仅班长可见；关键操作与权限变更留痕',
       },
     ],
   },

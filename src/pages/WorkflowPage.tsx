@@ -21,7 +21,7 @@ import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
 import type { RoleId } from '@/types';
 import { defaultDueDates, WORKFLOW_PRESETS } from './workflow/presets';
-import { daysUntil, isOverdue, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
+import { isOverdue, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
 
 type CreateMode = 'preset' | 'custom';
 

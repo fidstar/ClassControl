@@ -1,6 +1,7 @@
 import { readGiteeFile, testGitee, writeGiteeFile } from './gitee';
 import { DEFAULT_ENABLED_ROLES, ROLE_IDS } from './roles';
-import { sessionExpiry, signSession, verifySession } from './session';
+import { openSecret, sealSecret } from './secrets';
+import { codeFingerprint, sessionExpiry, signSession, verifySession } from './session';
 import { CLASS_KEY, PREFIX_KEY } from './types';
 import type { ClassRecord, GiteeConfig, Registry } from './types';
 
@@ -103,6 +104,12 @@ async function authenticate(
   if (!payload) return fail('UNAUTHORIZED', '登录已过期，请重新输入口令', 401);
   const record = await loadClass(deps.registry, payload.classId);
   if (!record) return fail('NOT_FOUND', '班级不存在或已被删除', 404);
+  // 会话必须带着签发时的口令指纹；口令被重置后旧会话立即作废
+  if (!payload.sig) return fail('UNAUTHORIZED', '登录已过期，请重新输入口令', 401);
+  const expected = await codeFingerprint(record.id, payload.roleId, record.roleCodes[payload.roleId] ?? '');
+  if (expected !== payload.sig) {
+    return fail('UNAUTHORIZED', '岗位口令已更新，请重新输入口令', 401);
+  }
   if (payload.roleId !== 'monitor' && !record.enabledRoles.includes(payload.roleId)) {
     return fail('ROLE_DISABLED', '该岗位已被停用，请联系班长', 403);
   }
@@ -117,8 +124,14 @@ function sessionSecret(deps: Deps): string {
   throw new Error('服务端缺少 SESSION_SECRET，请在部署环境中配置');
 }
 
-function storageOf(record: ClassRecord): GiteeConfig | null {
-  return record.storage ?? null;
+async function storageOf(record: ClassRecord, deps: Deps): Promise<GiteeConfig | null> {
+  if (!record.storage) return null;
+  try {
+    const token = await openSecret(record.storage.token, sessionSecret(deps));
+    return { ...record.storage, token };
+  } catch {
+    throw new Error('存储令牌无法解密（SESSION_SECRET 可能已更换），请班长重新填写 Gitee 令牌');
+  }
 }
 
 function sanitizeStorage(body: Partial<GiteeConfig> | null): GiteeConfig | { error: string } {
@@ -133,6 +146,53 @@ function sanitizeStorage(body: Partial<GiteeConfig> | null): GiteeConfig | { err
   if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) return { error: '仓库拥有者或仓库名不合法' };
   if (path.startsWith('/') || path.includes('..')) return { error: '数据文件路径不合法' };
   return { owner, repo, branch, path, token };
+}
+
+/** 允许按模块合并的快照路径：客户端只上报自己改过的部分 */
+const SYNC_PATHS = new Set([
+  'classInfo',
+  'workflowAutoApprove',
+  'auditLogs',
+  'data.students',
+  'data.todos',
+  'data.workflows',
+  'data.inspections',
+  'data.inspectionDocs',
+  'data.profileEntries',
+  'data.tickets',
+  'data.ledger',
+  'data.rollcalls',
+  'announcements',
+  'tasks',
+  'grades',
+  'aiPrompts',
+]);
+
+/** 按模块把本次改动贴到云端快照上，未改动的模块保留其他人写入的版本 */
+function mergeSnapshot(remote: unknown, incoming: unknown, changed: string[]): unknown {
+  if (!remote || typeof remote !== 'object') return incoming;
+  const paths = changed.filter((path) => SYNC_PATHS.has(path));
+  if (!paths.length) return incoming;
+
+  const merged = JSON.parse(JSON.stringify(remote)) as Record<string, unknown>;
+  paths.forEach((path) => {
+    const segments = path.split('.');
+    let source: unknown = incoming;
+    let target: Record<string, unknown> = merged;
+    for (let index = 0; index < segments.length - 1; index += 1) {
+      const segment = segments[index];
+      if (!source || typeof source !== 'object') return;
+      source = (source as Record<string, unknown>)[segment];
+      const nextTarget = target[segment];
+      if (!nextTarget || typeof nextTarget !== 'object') target[segment] = {};
+      target = target[segment] as Record<string, unknown>;
+    }
+    const leaf = segments[segments.length - 1];
+    if (source && typeof source === 'object' && Object.prototype.hasOwnProperty.call(source, leaf)) {
+      target[leaf] = (source as Record<string, unknown>)[leaf];
+    }
+  });
+  return merged;
 }
 
 export async function handleApi(request: Request, deps: Deps): Promise<Response> {
@@ -206,7 +266,15 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       if (roleId !== 'monitor' && !record.enabledRoles.includes(roleId)) {
         return fail('ROLE_DISABLED', '该岗位已停用，请联系班长', 403);
       }
-      const token = await signSession({ classId: record.id, roleId, exp: sessionExpiry() }, sessionSecret(deps));
+      const token = await signSession(
+        {
+          classId: record.id,
+          roleId,
+          exp: sessionExpiry(),
+          sig: await codeFingerprint(record.id, roleId, record.roleCodes[roleId]),
+        },
+        sessionSecret(deps),
+      );
       return json({
         token,
         roleId,
@@ -274,7 +342,7 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
     if (path === '/state' && method === 'GET') {
       const auth = await authenticate(request, deps);
       if (auth instanceof Response) return auth;
-      const storage = storageOf(auth.record);
+      const storage = await storageOf(auth.record, deps);
       if (!storage) return fail('STORAGE_REQUIRED', '班长尚未完成 Gitee 存储配置', 409);
 
       let payload: { revision?: number; updatedAt?: string; data?: unknown } | null = null;
@@ -296,29 +364,56 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
     if (path === '/state' && method === 'PUT') {
       const auth = await authenticate(request, deps);
       if (auth instanceof Response) return auth;
-      const storage = storageOf(auth.record);
+      const storage = await storageOf(auth.record, deps);
       if (!storage) return fail('STORAGE_REQUIRED', '班长尚未完成 Gitee 存储配置', 409);
-      const body = await readBody<{ revision?: number; data?: unknown }>(request);
+      const body = await readBody<{ revision?: number; data?: unknown; changed?: string[] }>(request);
       if (!body || body.data === undefined) return fail('BAD_REQUEST', '缺少待同步数据');
       const serialized = JSON.stringify(body.data);
       // Gitee contents 接口单文件读取上限 1MB，超过就没法再读回来，因此在这里拦住
       if (serialized.length > 900_000) return fail('TOO_LARGE', '数据超过 900KB，请清理历史记录后再同步', 413);
 
       const updatedAt = new Date().toISOString();
+      const file = `class-${auth.record.id}.json`;
+      let currentRevision = 0;
+      let currentData: unknown = null;
+      let sha: string | null = null;
+
       if (isLocalStorage(storage, deps)) {
-        const file = `class-${auth.record.id}.json`;
         const raw = await deps.localStore!.read(file);
-        const current = raw ? (JSON.parse(raw) as { revision?: number }).revision ?? 0 : 0;
-        const revision = current + 1;
-        await deps.localStore!.write(file, JSON.stringify({ revision, updatedAt, data: body.data }));
-        return json({ revision, updatedAt });
+        const payload = raw ? (JSON.parse(raw) as { revision?: number; data?: unknown }) : null;
+        currentRevision = Number(payload?.revision ?? 0);
+        currentData = payload?.data ?? null;
+      } else {
+        const remote = await readGiteeFile(storage);
+        const payload = remote.data as { revision?: number; data?: unknown } | null;
+        currentRevision = Number(payload?.revision ?? 0);
+        currentData = payload?.data ?? null;
+        sha = remote.sha;
       }
 
-      const file = await readGiteeFile(storage);
-      const current = (file.data as { revision?: number } | null)?.revision ?? 0;
-      const revision = current + 1;
-      await writeGiteeFile(storage, { revision, updatedAt, data: body.data }, file.sha, `班宝数据同步 ${updatedAt}`);
-      return json({ revision, updatedAt });
+      // 版本号不一致说明其他班委已经写过，交回客户端合并后重试，避免整包覆盖
+      if (typeof body.revision === 'number' && body.revision !== currentRevision) {
+        return json(
+          {
+            code: 'CONFLICT',
+            message: '云端数据已被其他人更新',
+            revision: currentRevision,
+            data: currentData,
+          },
+          409,
+        );
+      }
+
+      const merged = mergeSnapshot(currentData, body.data, body.changed ?? []);
+      const revision = currentRevision + 1;
+
+      if (isLocalStorage(storage, deps)) {
+        await deps.localStore!.write(file, JSON.stringify({ revision, updatedAt, data: merged }));
+        return json({ revision, updatedAt, data: merged });
+      }
+
+      await writeGiteeFile(storage, { revision, updatedAt, data: merged }, sha, `班宝数据同步 ${updatedAt}`);
+      return json({ revision, updatedAt, data: merged });
     }
 
     /* ---------------- Gitee 存储 ---------------- */
@@ -342,7 +437,7 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       if ('error' in config) return fail('BAD_REQUEST', config.error);
 
       if (isLocalStorage(config, deps)) {
-        auth.record.storage = config;
+        auth.record.storage = { ...config, token: await sealSecret(config.token, sessionSecret(deps)) };
         await saveClass(deps.registry, auth.record);
         return json({ class: publicClass(auth.record, true, auth.roleId) });
       }
@@ -361,7 +456,8 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
         );
       }
 
-      auth.record.storage = config;
+      // 令牌落库前加密：注册表里看不到明文 Gitee 令牌
+      auth.record.storage = { ...config, token: await sealSecret(config.token, sessionSecret(deps)) };
       await saveClass(deps.registry, auth.record);
       return json({ class: publicClass(auth.record, true, auth.roleId) });
     }

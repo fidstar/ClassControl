@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Paperclip, Sparkles, Trash2, X } from 'lucide-react';
-import { Button, Chip, Segmented, Switch } from '@/components/ui/primitives';
+import { FileText, Paperclip, X } from 'lucide-react';
+import { Button, Segmented, Switch } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { useDataStore } from '@/store/dataStore';
 import { ROLES, roleName } from '@/core/roles';

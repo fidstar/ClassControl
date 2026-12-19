@@ -51,7 +51,7 @@ export function StoragePage() {
         }
       })
       .catch(() => undefined);
-  }, [token, navigate, roleId, storageReady]);
+  }, [token, navigate, roleId, storageReady, setStorageReady]);
 
   if (roleId !== 'monitor') {
     return (
