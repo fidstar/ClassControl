@@ -36,7 +36,8 @@ export const useAppStore = create<AppState>()(
       term: '',
       classInfo: EMPTY_INFO,
       enabledRoles: [],
-      currentRole: 'monitor',
+      // 缺省回落到最低权限角色，避免未恢复会话时被当成班长；真正角色由 sessionStore 同步
+      currentRole: 'member',
       auditLogs: [],
       sidebarCollapsed: false,
       mobileNavOpen: false,

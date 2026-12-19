@@ -50,6 +50,17 @@ function applyClass(serverClass: ServerClass): void {
   }));
 }
 
+/** 退出登录时清空 appStore 里的身份相关字段，避免沿用上次会话的角色与班级信息 */
+function resetAppIdentity(): void {
+  useAppStore.setState({
+    currentRole: 'member',
+    className: '',
+    term: '',
+    enabledRoles: [],
+    classInfo: { className: '', term: '', slogan: '', masterName: '', note: '' },
+  });
+}
+
 export const useSessionStore = create<SessionState>()(
   persist(
     (set, get) => ({
@@ -144,12 +155,18 @@ export const useSessionStore = create<SessionState>()(
           prefix: null,
           roleCodes: null,
         });
+        resetAppIdentity();
       },
     }),
     {
       name: 'classcontrol.session.v1',
       version: 1,
       migrate: (state) => state as never,
+      // 每次应用启动（含刷新）都从权威 session 恢复 currentRole：
+      // 否则 appStore 会沿用 classcontrol.app.v3 里陈旧或默认的 'monitor'，导致非班长越权
+      onRehydrateStorage: () => (state) => {
+        useAppStore.setState({ currentRole: state?.roleId ?? 'member' });
+      },
     },
   ),
 );
