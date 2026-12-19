@@ -42,6 +42,12 @@ export function StoragePage() {
           setRepo(serverClass.storage.repo ?? '');
           setBranch(serverClass.storage.branch ?? 'master');
           setPath(serverClass.storage.path ?? 'classcontrol/data.json');
+          // 本机残留的「未配置」标记（换设备 / 班长已配置）直接对齐，避免卡在等待页
+          if (!useSessionStore.getState().storageReady) {
+            setStorageReady(true);
+            startSync();
+            navigate('/dashboard', { replace: true });
+          }
         }
       })
       .catch(() => undefined);
