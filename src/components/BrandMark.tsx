@@ -1,8 +1,8 @@
 import { useId } from 'react';
 
 /**
- * 品牌标识（自绘 SVG）：青瓷渐变底 + 三节点串联路径，
- * 呼应「按岗位串联班级事务」的产品定位。
+ * 品牌标识（#07 四宫格）：青瓷渐变圆角底 + 四宫格，
+ * 一格实心代表「正在处理的那件事」，其余为各岗位模块。
  */
 export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
   const gradientId = useId();
@@ -22,18 +22,22 @@ export function BrandMark({ size = 36, className }: { size?: number; className?:
         </linearGradient>
       </defs>
       <rect width="64" height="64" rx="16" fill={`url(#${gradientId})`} />
-      <rect x="1.2" y="1.2" width="61.6" height="61.6" rx="14.8" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.6" />
-      <path
-        d="M18 45c8 0 7-13 14-13s7-11 14-11"
+      <rect
+        x="1.2"
+        y="1.2"
+        width="61.6"
+        height="61.6"
+        rx="14.8"
         fill="none"
-        stroke="rgba(255,255,255,0.92)"
-        strokeWidth="3.4"
-        strokeLinecap="round"
+        stroke="rgba(255,255,255,0.22)"
+        strokeWidth="1.6"
       />
-      <circle cx="18" cy="45" r="4.4" fill="#fff" />
-      <circle cx="32" cy="32" r="4.4" fill="#fff" />
-      <circle cx="46" cy="21" r="7" fill="rgba(255,255,255,0.24)" />
-      <circle cx="46" cy="21" r="4.4" fill="#fff" />
+      <g fill="none" stroke="#fff" strokeWidth="3.2" strokeLinejoin="round">
+        <rect x="16" y="16" width="14" height="14" rx="4" />
+        <rect x="34" y="16" width="14" height="14" rx="4" />
+        <rect x="16" y="34" width="14" height="14" rx="4" />
+      </g>
+      <rect x="34" y="34" width="14" height="14" rx="4" fill="#fff" />
     </svg>
   );
 }

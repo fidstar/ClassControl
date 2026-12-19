@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClassControl 班宝 · 品牌标识候选（30 款）</title>
+    <style>
+      :root {
+        --bg: #f0f6f5;
+        --surface: #ffffff;
+        --ink: #15211f;
+        --muted: #6c7c79;
+        --faint: #93a4a0;
+        --line: rgba(21, 33, 31, 0.09);
+        --accent: #009c85;
+        --accent-soft: rgba(0, 156, 133, 0.1);
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px 24px 64px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        letter-spacing: -0.01em;
+      }
+      header {
+        max-width: 1180px;
+        margin: 0 auto 28px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      h1 { font-size: 30px; font-weight: 600; margin: 0 0 8px; letter-spacing: -0.02em; }
+      header p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 60ch; }
+      .hint {
+        font-size: 13px;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 12px;
+        padding: 8px 14px;
+        white-space: nowrap;
+      }
+      .grid {
+        max-width: 1180px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 14px;
+        cursor: pointer;
+        transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.2s ease;
+      }
+      .card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.28);
+        border-color: rgba(0, 156, 133, 0.4);
+      }
+      .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .pv {
+        display: grid;
+        place-items: center;
+        border-radius: 16px;
+        padding: 12px;
+        min-height: 96px;
+      }
+      .pv.light { background: #f6fbfa; --logo-ink: #009c85; }
+      .pv.dark { background: #13201e; --logo-ink: #8ce8d9; }
+      .pv svg { width: 64px; height: 64px; display: block; }
+      .meta { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; }
+      .no {
+        flex: none;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 8px;
+        padding: 3px 7px;
+        font-variant-numeric: tabular-nums;
+      }
+      .name { margin: 0; font-size: 14px; font-weight: 600; }
+      .desc { margin: 3px 0 0; font-size: 12px; color: var(--faint); line-height: 1.5; }
+      .wordmark {
+        max-width: 1180px;
+        margin: 28px auto 0;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 18px 22px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 28px;
+        transform: translate(-50%, 20px);
+        background: #13201e;
+        color: #fff;
+        font-size: 13px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        opacity: 0;
+        transition: all 0.25s var(--ease);
+        pointer-events: none;
+      }
+      .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <linearGradient id="ccg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2fd6bb" />
+          <stop offset="100%" stop-color="#009c85" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header>
+      <div>
+        <h1>品牌标识候选 · 30 款</h1>
+        <p>每款都给出浅色与深色两种背景效果，左为大图、右为深色底。选定后把编号告诉我（例如「用 #12」），我替换应用里的标识与 favicon。</p>
+      </div>
+      <span class="hint">点任意卡片可复制编号</span>
+    </header>
+
+    <main class="grid" id="grid"></main>
+
+    <div class="wordmark" id="wordmark"></div>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const TILE = '<rect width="64" height="64" rx="16" fill="url(#ccg)"/>';
+      const TILE_BORDER =
+        '<rect x="1.2" y="1.2" width="61.6" height="61.6" rx="14.8" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.6"/>';
+      const W = 'fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
+      const DOT = 'fill="#fff"';
+
+      const logos = [
+        {
+          name: '串联三节点',
+          desc: '当前方案：曲线串联，终点高亮',
+          tile: true,
+          s: `<path d="M18 45c8 0 7-13 14-13s7-11 14-11" ${W}/><circle cx="18" cy="45" r="4.4" ${DOT}/><circle cx="32" cy="32" r="4.4" ${DOT}/><circle cx="46" cy="21" r="7" fill="rgba(255,255,255,0.24)"/><circle cx="46" cy="21" r="4.4" ${DOT}/>`,
+        },
+        {
+          name: '折线三节点',
+          desc: '直线段串联，节点在转角',
+          tile: true,
+          s: `<path d="M18 44 L32 28 L46 40" ${W}/><circle cx="32" cy="28" r="7" fill="rgba(255,255,255,0.24)"/><circle cx="18" cy="44" r="4.2" ${DOT}/><circle cx="32" cy="28" r="4.2" ${DOT}/><circle cx="46" cy="40" r="4.2" ${DOT}/>`,
+        },
+        {
+          name: '三角协作',
+          desc: '三点成环，强调分工互相咬合',
+          tile: true,
+          s: `<path d="M32 18 L48 44 L16 44 Z" ${W}/><circle cx="32" cy="18" r="3.8" ${DOT}/><circle cx="48" cy="44" r="3.8" ${DOT}/><circle cx="16" cy="44" r="3.8" ${DOT}/>`,
+        },
+        {
+          name: '折角书页',
+          desc: '一页纸 + 三条内容线',
+          tile: true,
+          s: `<path d="M20 17 h15 l9 9 v21 a4 4 0 0 1-4 4 H24 a4 4 0 0 1-4-4 V21 a4 4 0 0 1 4-4 Z" ${W}/><path d="M35 17 v9 h9" ${W}/><path d="M26 36 h14 M26 43 h9" ${W}/>`,
+        },
+        {
+          name: '名册对勾',
+          desc: '名册卡片 + 完成勾选',
+          tile: true,
+          s: `<rect x="17" y="17" width="30" height="30" rx="5" ${W}/><path d="M24 27 h16 M24 34 h10" ${W}/><path d="M24 43 l5 5 9-10" ${W}/>`,
+        },
+        {
+          name: '点阵网格',
+          desc: '九宫点阵，班级成员的抽象',
+          tile: true,
+          s: `<g fill="rgba(255,255,255,0.55)"><circle cx="20" cy="20" r="3"/><circle cx="32" cy="20" r="3"/><circle cx="44" cy="20" r="3"/><circle cx="20" cy="32" r="3"/><circle cx="44" cy="32" r="3"/><circle cx="20" cy="44" r="3"/><circle cx="44" cy="44" r="3"/></g><circle cx="32" cy="32" r="4" ${DOT}/><circle cx="32" cy="44" r="3" fill="rgba(255,255,255,0.8)"/>`,
+        },
+        {
+          name: '四宫格',
+          desc: '模块化工作台，一格高亮',
+          tile: true,
+          s: `<rect x="16" y="16" width="14" height="14" rx="4" ${W}/><rect x="34" y="16" width="14" height="14" rx="4" ${W}/><rect x="16" y="34" width="14" height="14" rx="4" ${W}/><rect x="34" y="34" width="14" height="14" rx="4" fill="#fff"/>`,
+        },
+        {
+          name: '环与卫星',
+          desc: '班级圆环 + 三个岗位点',
+          tile: true,
+          s: `<circle cx="32" cy="32" r="14" ${W}/><circle cx="32" cy="18" r="4" ${DOT}/><circle cx="44" cy="38" r="4" ${DOT}/><circle cx="20" cy="38" r="4" ${DOT}/><circle cx="32" cy="32" r="2.6" fill="rgba(255,255,255,0.7)"/>`,
+        },
+        {
+          name: '拱门',
+          desc: '班级是屋檐，人物在内',
+          tile: true,
+          s: `<path d="M16 48 V32 a16 16 0 0 1 32 0 V48" ${W}/><circle cx="32" cy="39" r="4" ${DOT}/><path d="M25 48 c0-4 3-6 7-6 s7 2 7 6" ${W}/>`,
+        },
+        {
+          name: '盾牌勾',
+          desc: '权限与安全：一人一岗',
+          tile: true,
+          s: `<path d="M32 15 L48 21 V33 c0 10-7 16-16 20-9-4-16-10-16-20V21 Z" ${W}/><path d="M24 32 l6 6 11-12" ${W}/>`,
+        },
+        {
+          name: '对话气泡',
+          desc: '公告与沟通，三点代表多人',
+          tile: true,
+          s: `<path d="M16 20 h32 a4 4 0 0 1 4 4 v14 a4 4 0 0 1-4 4 H33 l-9 8 v-8 h-8 a4 4 0 0 1-4-4 V24 a4 4 0 0 1 4-4 Z" ${W}/><circle cx="26" cy="31" r="2.6" ${DOT}/><circle cx="32" cy="31" r="2.6" ${DOT}/><circle cx="38" cy="31" r="2.6" ${DOT}/>`,
+        },
+        {
+          name: '台历',
+          desc: '事务与截止日期',
+          tile: true,
+          s: `<rect x="15" y="19" width="34" height="29" rx="5" ${W}/><path d="M15 28 h34" ${W}/><path d="M23 14 v8 M41 14 v8" ${W}/><g fill="rgba(255,255,255,0.85)"><circle cx="24" cy="36" r="2.4"/><circle cx="32" cy="36" r="2.4"/><circle cx="40" cy="36" r="2.4"/><circle cx="24" cy="42" r="2.4"/><circle cx="32" cy="42" r="2.4"/></g>`,
+        },
+        {
+          name: '拼图块',
+          desc: '岗位协作，各司其职',
+          tile: true,
+          s: `<rect x="15" y="15" width="16" height="16" rx="4" ${W}/><rect x="35" y="15" width="14" height="16" rx="4" fill="#fff"/><rect x="15" y="35" width="34" height="14" rx="4" ${W}/>`,
+        },
+        {
+          name: '阶梯',
+          desc: '任务推进，逐级上升',
+          tile: true,
+          s: `<rect x="15" y="36" width="9" height="13" rx="3" fill="rgba(255,255,255,0.55)"/><rect x="27.5" y="28" width="9" height="21" rx="3" fill="rgba(255,255,255,0.78)"/><rect x="40" y="19" width="9" height="30" rx="3" fill="#fff"/>`,
+        },
+        {
+          name: '并肩双人',
+          desc: '班委与同学，两个人形',
+          tile: true,
+          s: `<circle cx="25" cy="25" r="6" ${DOT}/><path d="M14 47 c0-8 5-12 11-12 s11 4 11 12" ${W}/><circle cx="43" cy="29" r="5" fill="rgba(255,255,255,0.72)"/><path d="M36 47 c0-6 3.5-9 7-9 s7 3 7 9" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="3.2" stroke-linecap="round"/>`,
+        },
+        {
+          name: '讲台',
+          desc: '讲台与主讲人',
+          tile: true,
+          s: `<circle cx="32" cy="21" r="5.5" ${DOT}/><path d="M32 28 v6" ${W}/><path d="M13 34 h38 v6 H13 Z" fill="#fff"/><path d="M21 40 v10 M43 40 v10" ${W}/>`,
+        },
+        {
+          name: '旗帜',
+          desc: '发起与推进，旗面高亮',
+          tile: true,
+          s: `<path d="M23 14 v36" ${W}/><path d="M23 19 h22 l-5 6 5 6 H23 Z" fill="#fff"/>`,
+        },
+        {
+          name: '花瓣',
+          desc: '关怀与成长，六瓣簇拥',
+          tile: true,
+          s: `<g fill="rgba(255,255,255,0.62)"><circle cx="32" cy="19" r="5.4"/><circle cx="43" cy="26" r="5.4"/><circle cx="43" cy="38" r="5.4"/><circle cx="32" cy="45" r="5.4"/><circle cx="21" cy="38" r="5.4"/><circle cx="21" cy="26" r="5.4"/></g><circle cx="32" cy="32" r="5" ${DOT}/>`,
+        },
+        {
+          name: '沙漏',
+          desc: '时间与截止，上下沙流',
+          tile: true,
+          s: `<path d="M22 15 h20 l-10 17 10 17 H22 l10-17 Z" ${W}/><path d="M26 22 h12" stroke="rgba(255,255,255,0.6)" stroke-width="2.6" stroke-linecap="round"/>`,
+        },
+        {
+          name: '罗盘',
+          desc: '导航与决策',
+          tile: true,
+          s: `<circle cx="32" cy="32" r="16" ${W}/><path d="M32 20 l6 18 -6-5 -6 5 Z" fill="#fff"/>`,
+        },
+        {
+          name: '流程环',
+          desc: '闭环流程，箭头收尾',
+          tile: true,
+          s: `<path d="M46 32 a14 14 0 1 1-6-11.5" ${W}/><path d="M46 18 v7 h-7" ${W}/><circle cx="32" cy="32" r="3.4" ${DOT}/>`,
+        },
+        {
+          name: '方块串联',
+          desc: '三个模块，S 形连接',
+          tile: true,
+          s: `<rect x="15" y="15" width="14" height="14" rx="4" ${W}/><rect x="35" y="25" width="14" height="14" rx="4" ${W}/><rect x="15" y="35" width="14" height="14" rx="4" fill="#fff"/><path d="M29 22 h6 v10 M29 42 h6 v-12" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2.6" stroke-linecap="round"/>`,
+        },
+        {
+          name: '折线图',
+          desc: '数据看板，趋势向上',
+          tile: true,
+          s: `<path d="M16 46 h32" ${W}/><polyline points="18,40 27,30 36,35 47,20" ${W}/><circle cx="47" cy="20" r="4" ${DOT}/>`,
+        },
+        {
+          name: '树状',
+          desc: '班长向下派发任务',
+          tile: true,
+          s: `<path d="M32 46 v-8 M32 38 L20 28 M32 38 V26 M32 38 L44 28" ${W}/><circle cx="32" cy="48" r="3.6" ${DOT}/><circle cx="20" cy="26" r="3.2" ${DOT}/><circle cx="32" cy="24" r="3.2" ${DOT}/><circle cx="44" cy="26" r="3.2" ${DOT}/>`,
+        },
+        {
+          name: '菱形链',
+          desc: '节点串联的另一种表达',
+          tile: true,
+          s: `<path d="M14 32 h10 M26 32 h10 M38 32 h10" ${W}/><path d="M32 22 l7 10 -7 10 -7-10 Z" fill="#fff"/>`,
+        },
+        {
+          name: '字母 C',
+          desc: 'ClassControl 的首字母',
+          tile: true,
+          s: `<path d="M44 23 a15 15 0 1 0 0 18" ${W}/><circle cx="35" cy="32" r="3.6" ${DOT}/>`,
+        },
+        {
+          name: '字母 B',
+          desc: '班宝的 B，双弧结构',
+          tile: true,
+          s: `<path d="M23 17 v30" ${W}/><path d="M23 17 h10 a7.5 7.5 0 0 1 0 15 H23" ${W}/><path d="M23 32 h12 a8 8 0 0 1 0 15 H23" ${W}/>`,
+        },
+        {
+          name: '印章',
+          desc: '公示与归档，方正稳重',
+          tile: true,
+          s: `<rect x="15" y="15" width="34" height="34" rx="7" ${W}/><rect x="22" y="22" width="20" height="20" rx="3" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2.4"/><path d="M27 30 h10 M27 36 h6" ${W}/>`,
+        },
+        {
+          name: '广播',
+          desc: '公告触达，向两侧扩散',
+          tile: true,
+          s: `<circle cx="32" cy="32" r="4" ${DOT}/><path d="M24 24 a11 11 0 0 0 0 16 M40 24 a11 11 0 0 1 0 16" ${W}/><path d="M18 18 a19 19 0 0 0 0 28 M46 18 a19 19 0 0 1 0 28" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2.8" stroke-linecap="round"/>`,
+        },
+        {
+          name: '六边形',
+          desc: '稳定结构内串联三个节点',
+          tile: true,
+          s: `<path d="M32 14 L47 23 v18 L32 50 17 41 V23 Z" ${W}/><path d="M23 37 L32 26 L41 37" ${W}/><circle cx="32" cy="26" r="3.4" ${DOT}/><circle cx="23" cy="37" r="3" ${DOT}/><circle cx="41" cy="37" r="3" ${DOT}/>`,
+        },
+      ];
+
+      const grid = document.getElementById('grid');
+      const toast = document.getElementById('toast');
+      let toastTimer;
+
+      const build = (logo) => {
+        const wrap = logo.tile
+          ? `<svg viewBox="0 0 64 64" role="img" aria-label="${logo.name}">${TILE}${TILE_BORDER}${logo.s}</svg>`
+          : `<svg viewBox="0 0 64 64" role="img" aria-label="${logo.name}">${logo.s}</svg>`;
+        return wrap;
+      };
+
+      logos.forEach((logo, index) => {
+        const no = String(index + 1).padStart(2, '0');
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="previews">
+            <div class="pv light">${build(logo)}</div>
+            <div class="pv dark">${build(logo)}</div>
+          </div>
+          <div class="meta">
+            <span class="no">#${no}</span>
+            <div>
+              <p class="name">${logo.name}</p>
+              <p class="desc">${logo.desc}</p>
+            </div>
+          </div>
+        `;
+        card.addEventListener('click', async () => {
+          const text = `#${no} ${logo.name}`;
+          try {
+            await navigator.clipboard.writeText(text);
+            toast.textContent = `已复制：${text}`;
+          } catch {
+            toast.textContent = text;
+          }
+          toast.classList.add('show');
+          window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(() => toast.classList.remove('show'), 1600);
+        });
+        grid.appendChild(card);
+      });
+
+      // 侧边栏组合预览：用当前方案示意「图标 + 文字」的搭配
+      const wordmark = document.getElementById('wordmark');
+      const sample = build(logos[0]);
+      wordmark.innerHTML = `
+        ${sample}
+        <div>
+          <p class="name" style="font-size:15px">ClassControl 班宝</p>
+          <p class="desc">侧边栏组合示意（当前为 #01，你选定后我会同步替换登录页、侧边栏与 favicon）</p>
+        </div>
+      `;
+      const sampleSvg = wordmark.querySelector('svg');
+      if (sampleSvg) {
+        sampleSvg.style.width = '34px';
+        sampleSvg.style.height = '34px';
+      }
+    </script>
+  </body>
+</html>
