@@ -1,7 +1,7 @@
-import { BedDouble, Check, Copy, Download, Info, Search, Upload, Users, X } from 'lucide-react';
+import { BedDouble, Check, Copy, Download, Search, Upload, Users, X } from 'lucide-react';
 import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, PageHeader, Switch } from '@/components/ui/primitives';
+import { Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { canEdit } from '@/core/permissions';
 import { ROLES, roleName } from '@/core/roles';
@@ -83,7 +83,7 @@ const VIEW_OPTIONS: { value: RosterView; label: string }[] = [
   { value: 'female', label: '女生' },
 ];
 
-/** 首字母仅在「全班 / 男生 / 女生」下有意义，寝室与班委按分组呈现 */
+/** 首字母只在「全班 / 男生 / 女生」下生效，寝室与班委按分组呈现 */
 const ALPHA_VIEWS: RosterView[] = ['all', 'male', 'female'];
 
 function parseRoles(text: string): RoleId[] {
@@ -169,15 +169,11 @@ function matchesKeyword(student: Student, keyword: string): boolean {
   return false;
 }
 
-function genderSymbol(student: Student): string {
-  return student.gender === 'male' ? '♂' : '♀';
-}
-
 function isCommittee(student: Student): boolean {
   return student.roles.some((role) => role !== 'dormhead');
 }
 
-/* ---------------- 姓名卡片 ---------------- */
+/* ---------------- 姓名卡片：左键置灰、右键 / 长按看详情 ---------------- */
 
 function NameCard({
   student,
@@ -190,69 +186,89 @@ function NameCard({
   onToggle: () => void;
   onDetail: () => void;
 }) {
+  const pressTimer = useRef<number | undefined>(undefined);
+  const longPressed = useRef(false);
+
+  const startPress = () => {
+    longPressed.current = false;
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true;
+      onDetail();
+    }, 550);
+  };
+
+  const endPress = () => {
+    if (pressTimer.current) window.clearTimeout(pressTimer.current);
+    pressTimer.current = undefined;
+  };
+
   return (
     <div
+      data-name-card
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${student.name}${selected ? '，已选中' : ''}`}
-      onClick={onToggle}
+      aria-label={`${student.name}${selected ? '，已置灰' : ''}`}
+      title="点击置灰 · 右键或长按查看详情"
+      onClick={() => {
+        if (longPressed.current) {
+          longPressed.current = false;
+          return;
+        }
+        onToggle();
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        endPress();
+        onDetail();
+      }}
+      onPointerDown={startPress}
+      onPointerUp={endPress}
+      onPointerLeave={endPress}
+      onPointerCancel={endPress}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           onToggle();
         }
+        if (event.key === 'ContextMenu') {
+          onDetail();
+        }
       }}
       className={clsx(
-        'group relative cursor-pointer select-none rounded-[20px] border p-3 transition-all duration-150 active:scale-[0.97]',
+        'relative cursor-pointer select-none rounded-[22px] border p-3 shadow-sm transition-all duration-100 active:scale-[0.97]',
         selected
-          ? 'border-lineStrong bg-[rgba(120,120,128,0.18)]'
-          : 'border-line bg-surface hover:border-lineStrong hover:shadow-sm',
+          ? 'border-lineStrong bg-[rgba(120,120,128,0.24)] text-muted shadow-inner'
+          : 'border-line bg-surface hover:border-lineStrong hover:shadow-md',
       )}
     >
-      <div className="flex items-start gap-1">
-        <p className={clsx('min-w-0 flex-1 text-subhead font-medium leading-snug', selected ? 'text-muted' : 'text-ink')}>
+      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+        <p className={clsx('text-[17px] font-medium leading-tight', selected ? 'text-muted' : 'text-ink')}>
           {student.name}
         </p>
-        <button
-          type="button"
-          aria-label={`查看 ${student.name} 详情`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onDetail();
-          }}
-          className="-mr-1.5 -mt-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-accentSoft hover:text-accent"
-        >
-          <Info size={13} />
-        </button>
+        {student.roles.map((role) => (
+          <span
+            key={role}
+            className={clsx(
+              'rounded-pill px-1.5 py-0.5 text-[10px] leading-none',
+              selected ? 'bg-[rgba(120,120,128,0.24)] text-faint' : 'bg-accentSoft text-accent',
+            )}
+          >
+            {roleName(role)}
+          </span>
+        ))}
       </div>
-
-      {student.roles.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1">
-          {student.roles.map((role) => (
-            <span
-              key={role}
-              className={clsx(
-                'rounded-pill px-1.5 py-0.5 text-[10px] leading-none',
-                selected ? 'bg-[rgba(120,120,128,0.2)] text-faint' : 'bg-accentSoft text-accent',
-              )}
-            >
-              {roleName(role)}
-            </span>
-          ))}
-        </div>
-      )}
 
       <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-tiny text-faint">
         <span className="font-mono">#{student.studentNo.slice(-2)}</span>
         <span>{student.dorm}</span>
         <span>
-          {genderSymbol(student)} {student.gender === 'male' ? '男' : '女'}
+          {student.gender === 'male' ? '♂' : '♀'} {student.gender === 'male' ? '男' : '女'}
         </span>
       </p>
 
       {selected && (
-        <span className="absolute bottom-2 right-2 grid h-5 w-5 place-items-center rounded-full bg-accent text-white">
+        <span className="absolute bottom-2 right-2 grid h-5 w-5 place-items-center rounded-full bg-[rgba(120,120,128,0.5)] text-white">
           <Check size={12} />
         </span>
       )}
@@ -273,6 +289,7 @@ export function StudentsPage() {
   const [alpha, setAlpha] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detail, setDetail] = useState<Student | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [preview, setPreview] = useState<ParsedRoster | null>(null);
   const [sampleOpen, setSampleOpen] = useState(false);
   const [parsing, setParsing] = useState(false);
@@ -293,8 +310,9 @@ export function StudentsPage() {
   const dormCount = new Set(students.map((student) => student.dorm)).size;
   const femaleCount = students.filter((student) => student.gender === 'female').length;
 
-  const selectedVisible = visible.filter((student) => selected.has(student.id)).length;
-  const allVisibleSelected = visible.length > 0 && selectedVisible === visible.length;
+  const selectedVisible = visible.filter((student) => selected.has(student.id));
+  const unselectedVisible = visible.filter((student) => !selected.has(student.id));
+  const allVisibleSelected = visible.length > 0 && selectedVisible.length === visible.length;
 
   const toggleOne = (id: string) => {
     setSelected((prev) => {
@@ -317,16 +335,18 @@ export function StudentsPage() {
   };
 
   const copyNames = async (list: Student[], desc: string) => {
-    if (!list.length) return;
+    if (!list.length) {
+      toast('没有可复制的名单', { tone: 'warn' });
+      return;
+    }
     try {
       await navigator.clipboard.writeText(sortByNo(list).map((student) => student.name).join('\n'));
       toast(`已复制 ${list.length} 人名单`, { tone: 'ok', desc });
+      setExportOpen(false);
     } catch {
       toast('复制失败', { tone: 'warn', desc: '请手动选择文本复制' });
     }
   };
-
-  const clearSearch = () => setKeyword('');
 
   /* ---------------- 名册导入 ---------------- */
 
@@ -442,7 +462,8 @@ export function StudentsPage() {
 
   /* ---------------- 分视图渲染 ---------------- */
 
-  const cardGridClass = 'grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] sm:gap-3';
+  const cardGridClass =
+    'grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] sm:gap-3.5';
 
   const renderCard = (student: Student) => (
     <NameCard
@@ -455,22 +476,24 @@ export function StudentsPage() {
   );
 
   const renderAlphaList = () => (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {groupByInitial(visible).map((group) => {
         const ids = group.students.map((student) => student.id);
         const groupSelected = ids.every((id) => selected.has(id));
         return (
           <section key={group.letter}>
-            <div className="mb-2 flex items-center justify-between border-b border-dashed border-line pb-1">
-              <span className="text-footnote font-semibold uppercase tracking-[0.14em] text-faint">
+            <div className="mb-3 flex items-center justify-between border-b-2 border-dashed border-line pb-1.5 pl-1">
+              <span className="text-[18px] font-semibold uppercase tracking-[0.06em] text-faint">
                 {group.letter}
               </span>
               <button
                 type="button"
                 onClick={() => setMany(ids, !groupSelected)}
                 className={clsx(
-                  'rounded-[8px] px-2 py-0.5 text-tiny transition-colors',
-                  groupSelected ? 'bg-[rgba(120,120,128,0.2)] text-ink' : 'text-faint hover:bg-accentSoft hover:text-accent',
+                  'rounded-[8px] px-2.5 py-1 text-tiny font-medium transition-colors',
+                  groupSelected
+                    ? 'bg-[rgba(120,120,128,0.24)] text-ink'
+                    : 'bg-[rgba(120,120,128,0.1)] text-muted hover:bg-[rgba(120,120,128,0.18)] hover:text-ink',
                 )}
               >
                 {groupSelected ? '取消全选' : '全选'}
@@ -492,7 +515,7 @@ export function StudentsPage() {
     });
     const keys = Array.from(dorms.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return (
-      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+      <div className="grid gap-5 sm:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
         {keys.map((dorm) => {
           const members = dorms.get(dorm) ?? [];
           const ids = members.map((student) => student.id);
@@ -500,26 +523,35 @@ export function StudentsPage() {
           return (
             <div
               key={dorm}
+              role="button"
+              tabIndex={0}
+              onClick={(event) => {
+                // 点成员卡片时只切换该成员；点卡片空白处切换整间寝室
+                if ((event.target as HTMLElement).closest('[data-name-card]')) return;
+                setMany(ids, !allSelected);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setMany(ids, !allSelected);
+                }
+              }}
               className={clsx(
-                'rounded-[24px] border p-3.5 transition-colors',
-                allSelected ? 'border-lineStrong bg-[rgba(120,120,128,0.12)]' : 'border-line bg-surface',
+                'cursor-pointer rounded-[28px] border p-3.5 shadow-sm transition-all duration-100 sm:p-4',
+                allSelected
+                  ? 'border-lineStrong bg-[rgba(120,120,128,0.14)] shadow-inner'
+                  : 'border-line bg-surface hover:border-lineStrong hover:shadow-md',
               )}
             >
-              <div className="mb-3 flex items-center gap-2 border-b border-line pb-2">
-                <BedDouble size={15} className="shrink-0 text-faint" />
-                <p className="min-w-0 flex-1 truncate text-subhead text-ink">
-                  {dorm} 寝室 <span className="text-tiny text-faint">· {members.length} 人</span>
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setMany(ids, !allSelected)}
-                  className={clsx(
-                    'rounded-[8px] px-2 py-0.5 text-tiny transition-colors',
-                    allSelected ? 'bg-[rgba(120,120,128,0.2)] text-ink' : 'text-faint hover:bg-accentSoft hover:text-accent',
-                  )}
-                >
-                  {allSelected ? '取消全选' : '全选'}
-                </button>
+              <div
+                className={clsx(
+                  'mb-3 flex items-center gap-2 border-b-2 pb-2 text-[17px] font-medium',
+                  allSelected ? 'border-lineStrong text-muted' : 'border-line text-ink',
+                )}
+              >
+                <BedDouble size={16} className={clsx('shrink-0', allSelected ? 'text-faint' : 'text-accent')} />
+                <span className="min-w-0 flex-1 truncate">{dorm} 寝室</span>
+                <span className="shrink-0 text-tiny font-normal text-faint">{members.length} 人</span>
               </div>
               <div className={cardGridClass}>{members.map(renderCard)}</div>
             </div>
@@ -541,22 +573,33 @@ export function StudentsPage() {
         !student.roles.includes('secretary') &&
         !student.roles.includes('academic'),
     );
-    const groups = [
-      { key: 'leaders', label: '班长 / 团支书', list: leaders },
-      { key: 'academic', label: '学习委员', list: academic },
-      { key: 'others', label: '其他班委（含寝室长）', list: others },
-    ].filter((group) => group.list.length > 0);
 
     return (
-      <div className="grid gap-5">
-        {groups.map((group) => (
-          <section key={group.key}>
-            <div className="mb-2 border-b border-dashed border-line pb-1 text-footnote font-semibold text-faint">
-              {group.label}
+      <div className="grid gap-6">
+        {leaders.length > 0 && (
+          <section>
+            <div className="mb-3 border-b-2 border-dashed border-line pb-1.5 pl-1 text-[18px] font-semibold text-faint">
+              班长 / 团支书
             </div>
-            <div className={cardGridClass}>{group.list.map(renderCard)}</div>
+            <div className={cardGridClass}>{leaders.map(renderCard)}</div>
           </section>
-        ))}
+        )}
+        {academic.length > 0 && (
+          <section>
+            <div className="mb-3 border-b-2 border-dashed border-line pb-1.5 pl-1 text-[18px] font-semibold text-faint">
+              学习委员
+            </div>
+            <div className={cardGridClass}>{academic.map(renderCard)}</div>
+          </section>
+        )}
+        {others.length > 0 && (
+          <section>
+            <div className="mb-3 border-b-2 border-dashed border-line pb-1.5 pl-1 text-[18px] font-semibold text-faint">
+              其他班委（含寝室长）
+            </div>
+            <div className="grid gap-2.5">{others.map(renderCard)}</div>
+          </section>
+        )}
       </div>
     );
   };
@@ -566,7 +609,7 @@ export function StudentsPage() {
       <PageHeader
         eyebrow="班级 · 名册"
         title="班级名册"
-        desc="名册是岗位、点名、成绩与档案的唯一数据源。点卡片选中，点右上角查看详情。"
+        desc="点卡片置灰点名，右键或长按查看详情。搜索支持姓名、学号与学号末两位。"
         actions={
           <>
             {editable ? (
@@ -612,39 +655,37 @@ export function StudentsPage() {
           <span>
             寝室 <span className="tabular-nums text-ink">{dormCount}</span> 间
           </span>
-          {keyword.trim() && (
-            <span className="text-accent">
-              命中 {visible.length} 人
-            </span>
-          )}
+          {keyword.trim() && <span className="text-accent">命中 {visible.length} 人</span>}
         </div>
       )}
 
       <Card padded={false}>
         {students.length > 0 && (
           <div className="grid gap-3 border-b border-line p-3 sm:p-4">
-            <div className="flex items-center gap-2 rounded-field border border-line bg-surface2 px-3">
-              <Search size={15} className="shrink-0 text-faint" />
+            {/* 搜索条 */}
+            <div className="flex items-center gap-2.5 rounded-[14px] bg-surface2 px-3 shadow-sm sm:px-4">
+              <Search size={17} className="shrink-0 text-faint" />
               <input
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
-                placeholder="按姓名、学号检索（支持末两位，如 9 / 09 / 汪 / 2026000001）"
-                className="h-10 w-full bg-transparent text-footnote text-ink outline-none placeholder:text-faint"
+                placeholder="按姓名、学号检索（例如 9 / 09 / 汪 / 2026302210201）"
+                className="h-12 w-full min-w-0 bg-transparent text-body text-ink outline-none placeholder:text-faint"
               />
               {keyword && (
                 <button
                   type="button"
                   aria-label="清空搜索"
-                  onClick={clearSearch}
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-[rgba(120,120,128,0.14)] hover:text-ink"
+                  onClick={() => setKeyword('')}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-faint transition-colors hover:text-ink"
                 >
-                  <X size={13} />
+                  <X size={15} />
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="-mx-1 flex flex-1 flex-wrap items-center gap-1.5 px-1">
+            {/* 视图 / 首字母 / 全选 / 导出 */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap gap-1.5 rounded-[12px] bg-[rgba(120,120,128,0.12)] p-1">
                 {VIEW_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -654,10 +695,10 @@ export function StudentsPage() {
                       if (!ALPHA_VIEWS.includes(option.value)) setAlpha(false);
                     }}
                     className={clsx(
-                      'rounded-pill border px-3 py-1.5 text-footnote transition-colors',
+                      'rounded-[8px] px-3 py-1.5 text-footnote transition-all duration-150',
                       view === option.value
-                        ? 'border-transparent bg-accent text-white'
-                        : 'border-line text-muted hover:text-ink',
+                        ? 'bg-surface font-medium text-ink shadow-sm'
+                        : 'text-muted hover:text-ink',
                     )}
                   >
                     {option.label}
@@ -666,59 +707,42 @@ export function StudentsPage() {
               </div>
 
               <label
+                title={alphaEnabled ? '按姓氏首字母分组' : '该视图下不适用'}
                 className={clsx(
-                  'flex items-center gap-2 text-footnote',
-                  alphaEnabled ? 'text-muted' : 'text-faint opacity-50',
+                  'flex select-none items-center gap-2 rounded-[12px] bg-[rgba(120,120,128,0.12)] px-3 py-1.5 text-footnote',
+                  alphaEnabled ? 'cursor-pointer text-muted' : 'cursor-not-allowed text-faint opacity-40',
                 )}
               >
-                按首字母
-                <Switch
+                <input
+                  type="checkbox"
                   checked={alpha && alphaEnabled}
                   disabled={!alphaEnabled}
-                  onChange={setAlpha}
-                  label="按首字母排布"
+                  onChange={(event) => setAlpha(event.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
+                按首字母
               </label>
 
-              <button
-                type="button"
-                onClick={() => setMany(visible.map((student) => student.id), !allVisibleSelected)}
-                className={clsx(
-                  'rounded-pill border px-3 py-1.5 text-footnote transition-colors',
-                  allVisibleSelected
-                    ? 'border-transparent bg-[rgba(120,120,128,0.18)] text-ink'
-                    : 'border-line text-muted hover:text-ink',
-                )}
-              >
-                {allVisibleSelected ? '取消全选' : `全选${keyword ? '结果' : ''}`}
-              </button>
+              <label className="flex cursor-pointer select-none items-center gap-2 rounded-[12px] bg-[rgba(120,120,128,0.12)] px-3 py-1.5 text-footnote text-muted">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  disabled={!visible.length}
+                  onChange={(event) => setMany(visible.map((student) => student.id), event.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                全选
+              </label>
 
-              <Button
-                size="sm"
-                variant="quiet"
-                disabled={!visible.length}
-                onClick={() =>
-                  selectedVisible
-                    ? copyNames(visible.filter((student) => selected.has(student.id)), '仅包含当前视图选中的同学')
-                    : copyNames(visible, keyword ? '当前筛选结果' : '当前视图全部同学')
-                }
-              >
-                <Copy size={13} /> {selectedVisible ? `复制已选 ${selectedVisible}` : '复制名单'}
+              <Button size="sm" variant="ghost" disabled={!visible.length} onClick={() => setExportOpen(true)}>
+                <Download size={14} /> 导出名单
+                {selectedVisible.length > 0 && (
+                  <span className="rounded-pill bg-accentSoft px-1.5 text-tiny text-accent">
+                    {selectedVisible.length}
+                  </span>
+                )}
               </Button>
             </div>
-
-            {selected.size > 0 && (
-              <div className="flex items-center gap-2 rounded-panel bg-accentSoft px-3 py-1.5 text-footnote text-accent">
-                已选 <span className="tabular-nums font-medium">{selected.size}</span> 人
-                <button
-                  type="button"
-                  onClick={() => setSelected(new Set())}
-                  className="ml-auto text-tiny text-accent/80 hover:text-accent"
-                >
-                  清空选择
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -738,13 +762,19 @@ export function StudentsPage() {
         ) : visible.length === 0 ? (
           <div className="grid place-items-center gap-2 py-16 text-center">
             <Users size={20} className="text-faint" />
-            <p className="text-subhead text-muted">
-              {keyword.trim() ? '没有匹配的同学' : '当前视图下暂无数据'}
-            </p>
+            <p className="text-subhead text-muted">{keyword.trim() ? '没有匹配的同学' : '当前视图下暂无数据'}</p>
           </div>
         ) : (
-          <div className="p-3 sm:p-4">
-            {view === 'dorm' ? renderDormList() : view === 'committee' ? renderCommitteeList() : alpha ? renderAlphaList() : <div className={cardGridClass}>{visible.map(renderCard)}</div>}
+          <div className="p-3 sm:p-5">
+            {view === 'dorm' ? (
+              renderDormList()
+            ) : view === 'committee' ? (
+              renderCommitteeList()
+            ) : alpha && alphaEnabled ? (
+              renderAlphaList()
+            ) : (
+              <div className={cardGridClass}>{visible.map(renderCard)}</div>
+            )}
           </div>
         )}
       </Card>
@@ -820,6 +850,73 @@ export function StudentsPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* 导出名单 */}
+      <Modal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title="导出名单"
+        width={520}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!unselectedVisible.length}
+              onClick={() =>
+                copyNames(
+                  unselectedVisible,
+                  keyword ? `未选 · 筛选结果 ${visible.length} 人` : `未选 · 当前视图 ${visible.length} 人`,
+                )
+              }
+            >
+              复制未选
+            </Button>
+            <Button
+              size="sm"
+              disabled={!selectedVisible.length}
+              onClick={() => copyNames(selectedVisible, '仅包含当前视图中已置灰的同学')}
+            >
+              <Copy size={13} /> 复制已选 {selectedVisible.length}
+            </Button>
+          </>
+        }
+      >
+        <div className="pb-2">
+          <div className="rounded-panel bg-surface2 px-3 py-2 text-footnote text-muted">
+            {keyword.trim()
+              ? `导出范围：筛选「${keyword.trim()}」命中 ${visible.length} / 全班 ${students.length} 人`
+              : `导出范围：当前视图 ${visible.length} 人`}
+          </div>
+
+          <div className="mt-3 grid gap-3">
+            <div>
+              <p className="text-footnote text-ok">已置灰（{selectedVisible.length}）</p>
+              <div className="mt-1.5 max-h-[120px] overflow-y-auto rounded-panel bg-surface2 px-3 py-2 text-footnote text-ink">
+                {selectedVisible.length ? (
+                  sortByNo(selectedVisible)
+                    .map((student) => student.name)
+                    .join('、')
+                ) : (
+                  <span className="text-faint">还没有置灰的同学</span>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="text-footnote text-muted">未置灰（{unselectedVisible.length}）</p>
+              <div className="mt-1.5 max-h-[160px] overflow-y-auto rounded-panel bg-surface2 px-3 py-2 text-footnote text-ink">
+                {unselectedVisible.length ? (
+                  sortByNo(unselectedVisible)
+                    .map((student) => student.name)
+                    .join('、')
+                ) : (
+                  <span className="text-faint">全部已置灰</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       </Modal>
 
       <Modal
