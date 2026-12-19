@@ -75,6 +75,8 @@ export function AnnouncementsPage() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = items.filter((a) => {
+      // 定时公告到点才对普通读者可见，管理者仍可提前看到并修改
+      if (!canManage && isScheduled(a)) return false;
       if (filter === 'receipt' && !a.needReceipt) return false;
       if (filter === 'unread' && unreadCount(a) === 0) return false;
       if (filter === 'pinned' && !a.pinned) return false;
@@ -87,14 +89,20 @@ export function AnnouncementsPage() {
       return new Date(b.publishAt).getTime() - new Date(a.publishAt).getTime();
     });
     return list;
-  }, [items, query, filter]);
+  }, [items, query, filter, canManage]);
 
   const stats = useMemo(() => {
     const published = items.filter((a) => !isScheduled(a)).length;
-    const pending = items.filter((a) => a.needReceipt && unreadCount(a) > 0).length;
+    const pending = items.filter((a) => a.needReceipt && !isScheduled(a) && unreadCount(a) > 0).length;
     const scheduled = items.filter((a) => isScheduled(a)).length;
-    return { total: items.length, published, pending, scheduled };
-  }, [items]);
+    return {
+      // 普通读者看不到定时公告，合计也只算已发布
+      total: canManage ? items.length : published,
+      published,
+      pending,
+      scheduled: canManage ? scheduled : 0,
+    };
+  }, [items, canManage]);
 
   const openCreate = () => {
     setEditing(null);

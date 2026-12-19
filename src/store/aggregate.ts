@@ -29,6 +29,8 @@ export interface ClassMetrics {
   /** 当前身份的可办待办数 */
   myTodoCount: number
   myTodoTitles: string[];
+  /** 全班未完成待办数 */
+  openTodoCount: number;
   /** 最近一次考试的全科均分 */
   gradeAvg: number | null;
 }
@@ -97,6 +99,7 @@ export function useClassMetrics(): ClassMetrics {
       taskDoneRate: tasks.length === 0 ? 0 : (doneTasks / tasks.length) * 100,
       myTodoCount: myTodos.length,
       myTodoTitles: myTodos.slice(0, 3).map((todo) => todo.title),
+      openTodoCount: todos.filter((todo) => !todo.done).length,
       gradeAvg: gradeAvg === null ? null : Math.round(gradeAvg * 10) / 10,
     };
   }, [announcements, exams, currentRole, tasks, todos]);

@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import type { ComponentType } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/primitives';
 import { NAV_GROUPS } from '@/core/nav';
 import { api } from '@/api/client';
@@ -116,7 +117,9 @@ export function AppRouter() {
               element={
                 <ModuleGate module={item.module}>
                   {/* Suspense 放在路由内部：切页时侧边栏与顶栏保持常驻，只有内容区显示骨架 */}
-                  <Suspense fallback={<RouteFallback />}>{pageFor(item.module)}</Suspense>
+                  <ErrorBoundary label={item.label}>
+                    <Suspense fallback={<RouteFallback />}>{pageFor(item.module)}</Suspense>
+                  </ErrorBoundary>
                 </ModuleGate>
               }
             />
