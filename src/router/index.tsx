@@ -11,6 +11,7 @@ import { clearLocalData, startSync } from '@/store/sync';
 import { useSessionStore } from '@/store/sessionStore';
 import { ModulePlaceholder } from '@/pages/ModulePlaceholder';
 import { NotFound } from '@/pages/Forbidden';
+import { DemoBindPage } from '@/demo/BindPage';
 import { ModuleGate } from './ModuleGate';
 
 /* 页面级代码分割：首屏只加载工作台，其余路由按需拉取 */
@@ -101,8 +102,11 @@ function RouteFallback() {
 function RequireSession({ children }: { children: ReactNode }) {
   const token = useSessionStore((s) => s.token);
   const storageReady = useSessionStore((s) => s.storageReady);
-  // 演示站点没有服务端：直接进入工作台，由本地示例数据驱动
-  if (IS_DEMO) return <>{children}</>;
+  const roleId = useSessionStore((s) => s.roleId);
+  // 演示站点没有服务端：先按演示口令绑定岗位，再进入工作台
+  if (IS_DEMO) {
+    return roleId ? <>{children}</> : <Navigate to="/bind" replace />;
+  }
   if (!token) return <Navigate to="/login" replace />;
   if (!storageReady) return <Navigate to="/storage" replace />;
   return <>{children}</>;
@@ -110,6 +114,7 @@ function RequireSession({ children }: { children: ReactNode }) {
 
 export function AppRouter() {
   const token = useSessionStore((s) => s.token);
+  const roleId = useSessionStore((s) => s.roleId);
 
   useEffect(() => {
     if (IS_DEMO || !token) return;
@@ -151,6 +156,21 @@ export function AppRouter() {
               <Suspense fallback={<RouteFallback />}>
                 <StoragePage />
               </Suspense>
+            )
+          }
+        />
+
+        <Route
+          path="/bind"
+          element={
+            IS_DEMO ? (
+              roleId ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <DemoBindPage />
+              )
+            ) : (
+              <Navigate to="/login" replace />
             )
           }
         />

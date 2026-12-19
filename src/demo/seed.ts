@@ -5,6 +5,7 @@ import { useAnnouncementStore } from '@/pages/announcements/store';
 import { useGradesStore } from '@/pages/grades/store';
 import type { GradeExam } from '@/pages/grades/store';
 import { useTaskStore } from '@/pages/tasks/store';
+import { useSessionStore } from '@/store/sessionStore';
 import { DEMO_CLASS, DEMO_ROLES, demoStudents } from './people';
 
 /**
@@ -432,6 +433,8 @@ function seed(): void {
   useGradesStore.setState({ exams: [exam] });
 
   useAiStore.setState({ enabled: true, rolePrompts: {} });
+  // 演示环境同样从「绑定班级」开始：清掉身份，由演示口令决定进入哪个岗位
+  useSessionStore.setState({ roleId: null });
 }
 
 /** 首次打开演示站点时写入示例数据；已操作过则保留用户改动 */

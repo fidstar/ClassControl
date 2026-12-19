@@ -10,6 +10,9 @@ export interface WorkflowNodeRun {
   days: number;
   /** 节点截止日期 YYYY-MM-DD；为空表示未设置 */
   dueAt?: string;
+  /** 画布坐标（节点图拖拽后记录，缺失时按顺序自动排布） */
+  x?: number;
+  y?: number;
 }
 
 export interface WorkflowRun {
