@@ -12,7 +12,7 @@ export function AuditPage() {
       <PageHeader
         eyebrow="SECTION 03 · 审计"
         title="审计日志"
-        desc="岗位开关、权限移交、敏感数据查看与配置变更都会留痕，用于责任追溯与交接。"
+        desc="岗位开关、口令与班级信息变更留痕。"
         actions={<Chip tone="muted">当前身份：{roleName(currentRole)}</Chip>}
       />
 
@@ -21,7 +21,7 @@ export function AuditPage() {
           <EmptyState
             icon={<ScrollText size={20} />}
             title="还没有审计记录"
-            desc="去「岗位与权限」关闭一个岗位，或切换一次身份视角，记录会实时出现在这里。"
+            desc="岗位开关、口令重置与班级信息变更都会实时记录在这里。"
           />
         ) : (
           <div>
@@ -53,7 +53,7 @@ export function AuditPage() {
       </Card>
 
       <p className="mt-4 text-tiny leading-relaxed text-faint">
-        日志仅保留最近 100 条（前端演示阶段存于本地）；接入后端后按天分文件归档，可同步到班级 Git 私有仓库。
+        日志保留最近 200 条，随班级数据保存在班长的 Gitee 私有仓库。
       </p>
     </div>
   );

@@ -1,13 +1,9 @@
 import { Activity, BarChart3, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { Card, Chip, EmptyState, PageHeader, Skeleton, StatBlock } from '@/components/ui/primitives';
-import { api } from '@/api/client';
-import { roleName } from '@/core/roles';
+import { useMemo } from 'react';
+import { Card, Chip, EmptyState, PageHeader, StatBlock } from '@/components/ui/primitives';
 import { HYGIENE_PASS_LINE } from '@/core/constants';
-import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useClassMetrics } from '@/store/aggregate';
-import type { OverviewStats } from '@/types';
 import { RateBars, StatusBars, WeeklyLine } from './insights/charts';
 
 /** 卫生达标线（与宿舍模块共用同一常量） */
@@ -19,50 +15,24 @@ function weekNum(label: string): number {
 }
 
 export function InsightsPage() {
-  const currentRole = useAppStore((s) => s.currentRole);
   const metrics = useClassMetrics();
   const rollcalls = useDataStore((s) => s.rollcalls);
   const inspections = useDataStore((s) => s.inspections);
   const tickets = useDataStore((s) => s.tickets);
 
-  const [overview, setOverview] = useState<OverviewStats | null>(null);
-  const [overviewFailed, setOverviewFailed] = useState(false);
-  const [studentCount, setStudentCount] = useState(30);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .overview()
-      .then((data) => {
-        if (alive) setOverview(data);
-      })
-      .catch(() => {
-        if (alive) setOverviewFailed(true);
-      });
-    api
-      .listStudents()
-      .then((list) => {
-        if (alive && list.length) setStudentCount(list.length);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const studentCount = metrics.studentCount;
 
   const attendanceItems = useMemo(
     () =>
       rollcalls.map((task) => ({
         label: task.name,
-        rate: ((studentCount - task.dimmed.length) / studentCount) * 100,
-        hint: `${studentCount - task.dimmed.length}/${studentCount} 人已点`,
+        rate: studentCount ? ((studentCount - task.dimmed.length) / studentCount) * 100 : 0,
+        hint: `${Math.max(0, studentCount - task.dimmed.length)}/${studentCount} 人已点`,
       })),
     [rollcalls, studentCount],
   );
 
-  const attendanceRate = attendanceItems.length
-    ? attendanceItems.reduce((sum, item) => sum + item.rate, 0) / attendanceItems.length
-    : overview?.attendanceRate ?? 0;
+  const attendanceRate = metrics.attendanceRate;
 
   const weeklyPoints = useMemo(() => {
     const weeks = Array.from(new Set(inspections.map((item) => item.week))).sort(
@@ -134,7 +104,7 @@ export function InsightsPage() {
       <PageHeader
         eyebrow="SECTION 05 · 数据"
         title="数据看板"
-        desc="七个指标 + 3 张图 + 3 条洞察：点名出勤、任务完成、公告回执、卫生达标与成绩均分，只看聚合，不含个人明细。"
+        desc="只展示班级聚合数据，不含个人明细。"
         actions={<Chip tone="muted">班委全员可见</Chip>}
       />
 
@@ -153,19 +123,13 @@ export function InsightsPage() {
           tone={metrics.taskDoneRate >= 80 ? 'ok' : 'default'}
           hint={`${metrics.taskTotal - metrics.taskOpen}/${metrics.taskTotal} 项已完成`}
         />
-        {overview ? (
-          <StatBlock
-            label="评价平均响应"
-            value={overview.ticketResponseHours}
-            unit="小时"
-            tone={overview.ticketResponseHours <= 8 ? 'ok' : 'danger'}
-            hint="匿名评价首次回复耗时"
-          />
-        ) : overviewFailed ? (
-          <StatBlock label="评价平均响应" value="—" unit="小时" hint="接口暂不可用，其余指标不受影响" />
-        ) : (
-          <Skeleton className="h-[92px]" />
-        )}
+        <StatBlock
+          label="评价平均响应"
+          value={metrics.ticketResponseHours}
+          unit="小时"
+          tone={metrics.ticketResponseHours === 0 || metrics.ticketResponseHours <= 8 ? 'ok' : 'danger'}
+          hint="匿名评价首次回复耗时"
+        />
         <StatBlock
           label="卫生达标率"
           value={hygieneRate.toFixed(0)}
@@ -271,10 +235,6 @@ export function InsightsPage() {
           </ul>
         </Card>
       </div>
-
-      <p className="mt-4 text-tiny leading-relaxed text-faint">
-        「{roleName(currentRole)}」看到的是全班聚合数据：图表最多 3 张，不含个人明细，也不做个人排名。
-      </p>
     </div>
   );
 }

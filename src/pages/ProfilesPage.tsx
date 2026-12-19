@@ -1,12 +1,11 @@
 import { Contact, Lock, Mail, Save, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Avatar, Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
-import { api } from '@/api/client';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
-import type { RoleId, Student } from '@/types';
+import type { RoleId } from '@/types';
 
 interface FieldGroup {
   key: string;
@@ -32,16 +31,12 @@ export function ProfilesPage() {
   const currentRole = useAppStore((s) => s.currentRole);
   const entries = useDataStore((s) => s.profileEntries);
   const setProfileEntry = useDataStore((s) => s.setProfileEntry);
+  const students = useDataStore((s) => s.students);
   const toast = useToastStore((s) => s.push);
 
-  const [students, setStudents] = useState<Student[]>([]);
   const [keyword, setKeyword] = useState('');
-  const [selectedId, setSelectedId] = useState('stu-01');
+  const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    api.listStudents().then(setStudents).catch(() => setStudents([]));
-  }, []);
 
   const filtered = useMemo(
     () =>
@@ -87,7 +82,7 @@ export function ProfilesPage() {
       <PageHeader
         eyebrow="SECTION 05 · 档案"
         title="同学档案"
-        desc="档案按字段组分工：每个岗位只能编辑本岗位负责的一组；班长与团支书可查看全部字段但不可编辑。"
+        desc="每个岗位只能编辑自己负责的一组字段；班长与团支书只读。"
         actions={<Chip tone="muted">{roleName(currentRole)}</Chip>}
       />
 

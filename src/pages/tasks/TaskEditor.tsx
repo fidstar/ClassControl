@@ -262,7 +262,7 @@ export function TaskEditor({
                   addAttachment();
                 }
               }}
-              placeholder="演示：输入文件名后添加"
+              placeholder="输入文件名后添加"
               className={inputCls}
             />
             <Button size="sm" variant="ghost" onClick={addAttachment}>

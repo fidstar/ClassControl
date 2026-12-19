@@ -72,6 +72,32 @@
   box-sizing: border-box;
 }
 
+/* 自定义背景：有图时让 body 透明，由固定图层承载 */
+html[data-has-bg='true'] body {
+  background: transparent;
+}
+
+.app-background,
+.app-background-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.app-background {
+  inset: -48px;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: scale(1.04);
+}
+
+.app-background-overlay {
+  background: var(--bg);
+  opacity: 0.74;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -200,7 +226,7 @@ a {
   }
   .btn-primary:hover:not(:disabled) {
     background: var(--accent-hover);
-    box-shadow: 0 8px 24px rgba(0, 113, 227, 0.28);
+    box-shadow: 0 8px 24px var(--accent-soft);
   }
   .btn-ghost {
     border-color: var(--line-strong);

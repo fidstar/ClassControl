@@ -1,4 +1,4 @@
-import { Download, LayoutGrid, Search, Table2, Upload, Users } from 'lucide-react';
+import { Download, Search, Upload, Users } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Avatar, Button, Card, Chip, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
@@ -101,6 +101,7 @@ export function StudentsPage() {
   const [keyword, setKeyword] = useState('');
   const [view, setView] = useState<'table' | 'card'>('table');
   const [preview, setPreview] = useState<ParsedRoster | null>(null);
+  const [sampleOpen, setSampleOpen] = useState(false);
   const [parsing, setParsing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -230,14 +231,14 @@ export function StudentsPage() {
       <PageHeader
         eyebrow="SECTION 05 · 名册"
         title="班级名册"
-        desc="名册是岗位、点名、成绩与档案的唯一数据源：当前为化名种子数据，班长导入真实花名册（A–G 七列）后立即生效。"
+        desc="名册是岗位、点名、成绩与档案的唯一数据源。导入 A–G 七列花名册后，岗位与权限会自动匹配。"
         actions={
           <>
             <Chip tone="muted">{roleName(currentRole)}</Chip>
             {editable ? (
               <>
-                <Button size="sm" variant="ghost" onClick={downloadTemplate}>
-                  <Download size={14} /> 下载模板
+                <Button size="sm" variant="ghost" onClick={() => setSampleOpen(true)}>
+                  <Download size={14} /> 模板
                 </Button>
                 <input
                   ref={fileRef}
@@ -304,7 +305,20 @@ export function StudentsPage() {
           />
         </div>
 
-        {view === 'table' ? (
+        {students.length === 0 ? (
+          <div className="grid place-items-center gap-3 px-4 py-16 text-center">
+            <Users size={22} className="text-faint" />
+            <p className="text-subhead text-muted">还没有班级名册</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setSampleOpen(true)}>
+                查看模板
+              </Button>
+              <Button size="sm" onClick={() => fileRef.current?.click()}>
+                <Upload size={14} /> 导入名册
+              </Button>
+            </div>
+          </div>
+        ) : view === 'table' ? (
           <div className="max-h-[560px] overflow-auto">
             <table className="w-full min-w-[680px] text-footnote">
               <thead className="sticky top-0 bg-surface2 text-tiny text-faint">
@@ -372,19 +386,13 @@ export function StudentsPage() {
           </div>
         )}
 
-        {filtered.length === 0 && (
+        {students.length > 0 && filtered.length === 0 && (
           <div className="grid place-items-center gap-2 py-12 text-center">
             <Users size={20} className="text-faint" />
             <p className="text-subhead text-muted">没有匹配的同学</p>
           </div>
         )}
       </Card>
-
-      <p className="mt-4 flex flex-wrap items-center gap-1.5 text-tiny text-faint">
-        <Table2 size={12} /> 表格与卡片共用同一数据源
-        <span className="mx-1">·</span>
-        <LayoutGrid size={12} /> 导入后点名、成绩、档案同步更新
-      </p>
 
       <Modal
         open={Boolean(preview)}
@@ -458,6 +466,55 @@ export function StudentsPage() {
             </p>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={sampleOpen}
+        onClose={() => setSampleOpen(false)}
+        title="名册模板预览"
+        desc="A–G 七列，与班级花名册保持一致"
+        width={640}
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setSampleOpen(false)}>
+              关闭
+            </Button>
+            <Button size="sm" onClick={downloadTemplate}>
+              <Download size={14} /> 下载 Excel 模板
+            </Button>
+          </>
+        }
+      >
+        <div className="overflow-x-auto pb-2">
+          <table className="w-full min-w-[560px] text-footnote">
+            <thead className="bg-surface2 text-tiny text-faint">
+              <tr>
+                {ROSTER_COLUMNS.map((column) => (
+                  <th key={column} className="px-2.5 py-2 text-left font-normal">
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['张三', '男', '2026000001', '班长', 'A-101', '13800000000', '示例省甲市'],
+                ['李四', '女', '2026000002', '团支书、寝室长', 'A-102', '13800000001', '示例省乙市'],
+              ].map((row) => (
+                <tr key={row[2]} className="border-t border-line">
+                  {row.map((cell, index) => (
+                    <td key={`${row[2]}-${index}`} className="px-2.5 py-2 text-ink">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-tiny leading-relaxed text-faint">
+          示例为虚构信息。学号重复或姓名/学号为空的行会在导入预览中单独列出。
+        </p>
       </Modal>
     </div>
   );

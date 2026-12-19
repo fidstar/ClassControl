@@ -276,7 +276,7 @@ export function TaskDetail({
       }
     >
       <p className="pb-2 text-footnote leading-relaxed text-muted">
-        「{task?.title}」将被删除。删除只影响本机演示数据，不会同步到 Git。
+        「{task?.title}」将被删除。删除会同步到班级数据文件，无法撤销。
       </p>
     </Modal>
     </>

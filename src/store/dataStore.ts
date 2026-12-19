@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { RoleId, Student, Todo } from '@/types';
-import { SEED_STUDENTS } from '@/mocks/seed';
 
 export interface WorkflowNodeRun {
   id: string;
@@ -48,6 +47,7 @@ export interface TicketEntry {
   createdAt: string;
   status: 'open' | 'doing' | 'replied' | 'closed';
   reply?: string;
+  repliedAt?: string;
   escalated: boolean;
 }
 
@@ -115,128 +115,19 @@ interface DataState {
 }
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-/** 本地日期（toISOString 是 UTC，早八点前会取到昨天） */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-const SEED_TODOS: Todo[] = [
-  {
-    id: 'todo-seed-1',
-    title: '收齐评奖助学金材料',
-    note: '材料不全的同学单独提醒',
-    date: today(),
-    remindAt: '18:00',
-    ownerName: '同学02',
-    sharedWith: ['academic', 'organize'],
-    done: false,
-  },
-  {
-    id: 'todo-seed-2',
-    title: '确认团日活动场地',
-    date: today(),
-    remindAt: '09:30',
-    ownerName: '同学02',
-    sharedWith: ['organize'],
-    done: false,
-  },
-  {
-    id: 'todo-seed-3',
-    title: '上传上周宿舍卫生成绩',
-    date: today(),
-    remindAt: '20:00',
-    ownerName: '同学07',
-    sharedWith: [],
-    done: false,
-  },
-];
-
-const SEED_WORKFLOWS: WorkflowRun[] = [
-  {
-    id: 'wf-seed-1',
-    title: '2026 秋季评奖助学金',
-    template: '评奖助学金',
-    createdBy: 'secretary',
-    createdByName: '同学02',
-    status: 'pending_review',
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-    nodes: [
-      { id: 'n1', title: '发布评定通知', ownerRole: 'secretary', status: 'done', days: 0 },
-      { id: 'n2', title: '收集申请材料', ownerRole: 'organize', status: 'doing', days: 3 },
-      { id: 'n3', title: '核算学业成绩', ownerRole: 'academic', status: 'pending', days: 0 },
-      { id: 'n4', title: '班委评议与汇总', ownerRole: 'monitor', status: 'pending', days: 0 },
-      { id: 'n5', title: '公示与归档', ownerRole: 'monitor', status: 'pending', days: 0 },
-    ],
-  },
-];
-
-const RAW_INSPECTIONS: Omit<InspectionRecord, 'id'>[] = [
-  { week: '第 8 周', dorm: 'A-101', score: 92, uploadedAt: '', fileName: '' },
-  { week: '第 9 周', dorm: 'A-101', score: 88, uploadedAt: '', fileName: '' },
-  { week: '第 10 周', dorm: 'A-101', score: 95, uploadedAt: '', fileName: '' },
-  { week: '第 11 周', dorm: 'A-101', score: 90, uploadedAt: '', fileName: '' },
-  { week: '第 12 周', dorm: 'A-101', score: 97, uploadedAt: '', fileName: '' },
-  { week: '第 8 周', dorm: 'A-102', score: 85, uploadedAt: '', fileName: '' },
-  { week: '第 9 周', dorm: 'A-102', score: 91, uploadedAt: '', fileName: '' },
-  { week: '第 10 周', dorm: 'A-102', score: 87, uploadedAt: '', fileName: '' },
-  { week: '第 11 周', dorm: 'A-102', score: 93, uploadedAt: '', fileName: '' },
-  { week: '第 12 周', dorm: 'A-102', score: 89, uploadedAt: '', fileName: '' },
-];
-
-const SEED_INSPECTIONS: InspectionRecord[] = RAW_INSPECTIONS.map((item, index) => ({
-  ...item,
-  id: `insp-seed-${index + 1}`,
-}));
 
 export const useDataStore = create<DataState>()(
   persist(
     (set) => ({
-      students: SEED_STUDENTS,
-      todos: SEED_TODOS,
-      workflows: SEED_WORKFLOWS,
-      inspections: SEED_INSPECTIONS,
-      inspectionDocs: [
-        {
-          id: 'doc-seed',
-          name: '第12周宿舍卫生检查公示.docx',
-          week: '第 12 周',
-          at: new Date().toISOString(),
-        },
-      ],
-      profileEntries: [
-        {
-          studentId: 'stu-01',
-          group: 'academic',
-          text: '本学期专业课均分 86，实验课表现稳定，建议加强统计方法。',
-          updatedBy: 'academic',
-          updatedAt: new Date().toISOString(),
-        },
-        {
-          studentId: 'stu-01',
-          group: 'emotion',
-          text: '近期参与班级活动积极，状态平稳，无需特别跟进。',
-          updatedBy: 'psych',
-          updatedAt: new Date().toISOString(),
-        },
-      ],
-      tickets: [
-        {
-          id: 'tk-seed-1',
-          target: '整体',
-          category: '沟通',
-          content: '希望班委把通知固定在一个地方，不要同时发群公告和私聊，容易漏看。',
-          createdAt: new Date(Date.now() - 6 * 3600000).toISOString(),
-          status: 'open',
-          escalated: false,
-        },
-      ],
-      ledger: [
-        { id: 'lg-1', date: '2026-09-12', type: 'in', amount: 900, reason: '班费收缴（30 人 × 30 元）', by: '同学07' },
-        { id: 'lg-2', date: '2026-09-20', type: 'out', amount: 128, reason: '团日活动物料', by: '同学07' },
-        { id: 'lg-3', date: '2026-10-08', type: 'out', amount: 65, reason: '打印评议材料', by: '同学07' },
-      ],
-      rollcalls: [{ id: 'rc-seed', name: '早读', dimmed: ['stu-05', 'stu-17'], at: new Date().toISOString() }],
+      students: [],
+      todos: [],
+      workflows: [],
+      inspections: [],
+      inspectionDocs: [],
+      profileEntries: [],
+      tickets: [],
+      ledger: [],
+      rollcalls: [],
 
       addTodo: (todo) => set((state) => ({ todos: [{ ...todo, id: uid('todo') }, ...state.todos] })),
       toggleTodo: (id) =>
@@ -318,7 +209,9 @@ export const useDataStore = create<DataState>()(
       replyTicket: (id, reply) =>
         set((state) => ({
           tickets: state.tickets.map((item) =>
-            item.id === id ? { ...item, reply, status: 'replied' } : item,
+            item.id === id
+              ? { ...item, reply, status: 'replied', repliedAt: new Date().toISOString() }
+              : item,
           ),
         })),
       closeTicket: (id) =>
@@ -344,7 +237,7 @@ export const useDataStore = create<DataState>()(
         })),
     }),
     {
-      name: 'classcontrol.data.v1',
+      name: 'classcontrol.data.v2',
       version: 1,
       // 结构未变：直通迁移，避免 zustand 因缺少 migrate 丢弃旧数据
       migrate: (state) => state as never,

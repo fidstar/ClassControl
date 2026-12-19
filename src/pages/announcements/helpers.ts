@@ -5,7 +5,7 @@ import type { RoleId, Student } from '@/types';
 import type { Announcement, AnnouncementScope } from './types';
 import { SCOPE_LABEL } from './types';
 
-/** 当前名册（导入后即时生效，未导入时为化名种子数据） */
+/** 当前班级名册（导入后即时生效） */
 function roster(): Student[] {
   return useDataStore.getState().students;
 }
@@ -47,7 +47,7 @@ export function isScheduled(a: Announcement): boolean {
   return new Date(a.publishAt).getTime() > Date.now();
 }
 
-/** 当前演示身份对应的学生 id（用于回执「已读」） */
+/** 当前登录身份对应的学生 id（用于回执「已读」） */
 export function viewerStudentId(role: RoleId): string {
   const holder = rosterStudentId(role);
   return holder || 'stu-30';

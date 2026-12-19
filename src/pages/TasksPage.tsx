@@ -146,7 +146,7 @@ export function TasksPage() {
       <PageHeader
         eyebrow="任务中心"
         title="班级任务"
-        desc="指派、跟进与验收班级事务；逾期 2 天自动升级给班长"
+        desc="指派、跟进与验收班级事务。"
         actions={
           editable && (
             <Button size="sm" onClick={openCreate}>

@@ -202,7 +202,7 @@ export function AnnouncementsPage() {
       <PageHeader
         eyebrow="SECTION 03 · 事务"
         title="通知公告"
-        desc="班长、团支书可发布公告并设置可见范围与回执；其他岗位仅可阅览。未读名单可一键催读并生成待办。"
+        desc="班长、团支书可发布并设置可见范围，其余岗位阅览。"
         actions={
           <>
             <Chip tone={perm === 'none' ? 'muted' : 'accent'}>

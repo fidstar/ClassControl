@@ -54,7 +54,7 @@ export function LedgerPage() {
       <PageHeader
         eyebrow="SECTION 05 · 班费"
         title="班费与物资"
-        desc="生活委员负责记账与公示；班长、团支书与其他岗位只能查看，不能修改。"
+        desc="生活委员记账，其余岗位只读。"
         actions={
           editable ? (
             <Button size="sm" onClick={() => setOpen(true)}>
@@ -140,7 +140,7 @@ export function LedgerPage() {
           </table>
         </div>
         <p className="px-5 py-3 text-tiny leading-relaxed text-faint">
-          公示版会隐藏经手人之外的任何个人信息；班费明细不进入 Git 同步范围。
+          班费明细仅保存在班级私有仓库，不进入代码仓库。
         </p>
       </Card>
 

@@ -1,17 +1,15 @@
 import { Download, FileSpreadsheet, GraduationCap, Sparkles, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, EmptyState, PageHeader, StatBlock } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { can, canEdit } from '@/core/permissions';
-import { api } from '@/api/client';
 import { rosterStudentId } from '@/core/roster';
 import { useAppStore } from '@/store/appStore';
+import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
-import type { Student } from '@/types';
 import { DistributionChart, SubjectAvgBars, TermTrend } from './grades/charts';
 import {
   DIST_BUCKETS,
-  GRADE_SUBJECTS,
   PASS_LINE,
   useGradesStore,
   type GradeExam,
@@ -143,7 +141,7 @@ export function GradesPage() {
   const addExam = useGradesStore((s) => s.addExam);
   const removeExam = useGradesStore((s) => s.removeExam);
 
-  const [students, setStudents] = useState<Student[]>([]);
+  const students = useDataStore((s) => s.students);
   const [term, setTerm] = useState('2026-2027 第一学期');
   const [examName, setExamName] = useState('期末考试');
   const [selectedId, setSelectedId] = useState('');
@@ -157,10 +155,6 @@ export function GradesPage() {
   const canDiagnose = can('grades', currentRole, 'create');
   const canExport = can('grades', currentRole, 'export');
   const isPersonal = currentRole === 'member';
-
-  useEffect(() => {
-    api.listStudents().then(setStudents).catch(() => setStudents([]));
-  }, []);
 
   const sortedExams = useMemo(
     () => [...exams].sort((a, b) => b.importedAt.localeCompare(a.importedAt)),
@@ -448,7 +442,7 @@ export function GradesPage() {
       <PageHeader
         eyebrow="SECTION 05 · 数据"
         title="成绩中心"
-        desc="导入 xlsx / csv，按学号校验入库；多次导入形成学期序列。展示班级分布、科目均分与及格率，不公开个人排名。"
+        desc="导入成绩后生成班级分布、科目均分与趋势。"
         actions={
           <>
             {canExport && selected && (
@@ -630,7 +624,7 @@ export function GradesPage() {
                   ))}
                 </div>
                 <p className="mt-3 text-tiny leading-relaxed text-faint">
-                  成绩明细永不进入 Git 同步；删除场次只影响本机演示数据。
+                  成绩明细随班级数据保存在班长的 Gitee 私有仓库，不进入代码仓库。
                 </p>
               </Card>
 
@@ -818,20 +812,10 @@ export function GradesPage() {
         {pendingDelete && (
           <p className="pb-2 text-footnote leading-relaxed text-muted">
             {pendingDelete.term} · {pendingDelete.exam}，其中 {scoredCount(pendingDelete)} 人有成绩。
-            删除只影响本机演示数据，不会同步到 Git。
+            删除只影响班级数据文件，不影响代码仓库。
           </p>
         )}
       </Modal>
-      {!editable && selected && (
-        <p className="mt-4 text-tiny leading-relaxed text-faint">
-          当前身份对成绩中心为只读：可查看班级分布、均分与及格率；导入、删除、导出与诊断仅学习委员可操作。
-        </p>
-      )}
-      {editable && (
-        <p className="mt-4 text-tiny leading-relaxed text-faint">
-          可识别科目示例：{GRADE_SUBJECTS.join(' / ')}。导入前请确认文件中没有真实姓名以外的个人信息。
-        </p>
-      )}
     </div>
   );
 }

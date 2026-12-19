@@ -1,0 +1,139 @@
+import type { RoleId } from '@/types';
+
+/** 服务端错误：code 与后端保持一致，便于页面分支处理 */
+export class ServerError extends Error {
+  code: string;
+  status: number;
+
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  let payload: unknown = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const body = (payload ?? {}) as { code?: string; message?: string };
+    throw new ServerError(body.code ?? `HTTP_${response.status}`, body.message ?? '请求失败', response.status);
+  }
+  return payload as T;
+}
+
+export interface LoginResult {
+  token: string;
+  roleId: RoleId;
+  classId: string;
+  className: string;
+  term: string;
+  enabledRoles: RoleId[];
+  storageReady: boolean;
+}
+
+export interface ServerClass {
+  id: string;
+  name: string;
+  term: string;
+  enabledRoles: RoleId[];
+  prefix?: string;
+  roleCodes?: Partial<Record<RoleId, string>>;
+  myCodeSuffix?: string;
+  storage: {
+    configured: boolean;
+    owner?: string;
+    repo?: string;
+    branch?: string;
+    path?: string;
+  };
+}
+
+export interface StorageInput {
+  owner: string;
+  repo: string;
+  branch: string;
+  path: string;
+  token: string;
+}
+
+export interface RemoteState {
+  revision: number;
+  updatedAt: string | null;
+  data: unknown | null;
+}
+
+export interface AiChatPayload {
+  provider: string;
+  baseUrl?: string;
+  model: string;
+  apiKey: string;
+  thinking?: 'off' | 'low' | 'medium' | 'high';
+  system?: string;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+}
+
+export const serverApi = {
+  createClass: (className: string, term: string) =>
+    request<{
+      classId: string;
+      className: string;
+      term: string;
+      monitorCode: string;
+      classNameCode: string;
+      roleCodes: Partial<Record<RoleId, string>>;
+    }>('/class/create', { method: 'POST', body: JSON.stringify({ className, term }) }),
+
+  login: (code: string) =>
+    request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ code }) }),
+
+  getClass: (token: string) => request<{ class: ServerClass }>('/class', {}, token),
+
+  patchClass: (
+    token: string,
+    patch: {
+      className?: string;
+      term?: string;
+      enabledRoles?: RoleId[];
+      rotateRole?: RoleId;
+      rotatePrefix?: boolean;
+    },
+  ) => request<{ class: ServerClass }>('/class', { method: 'PATCH', body: JSON.stringify(patch) }, token),
+
+  getState: (token: string) => request<RemoteState>('/state', {}, token),
+
+  putState: (token: string, revision: number, data: unknown) =>
+    request<{ revision: number; updatedAt: string }>(
+      '/state',
+      { method: 'PUT', body: JSON.stringify({ revision, data }) },
+      token,
+    ),
+
+  testStorage: (token: string, input: StorageInput) =>
+    request<{ ok: boolean; message: string }>(
+      '/storage/test',
+      { method: 'POST', body: JSON.stringify(input) },
+      token,
+    ),
+
+  saveStorage: (token: string, input: StorageInput) =>
+    request<{ class: ServerClass }>('/storage', { method: 'PUT', body: JSON.stringify(input) }, token),
+
+  clearStorage: (token: string) => request<{ class: ServerClass }>('/storage', { method: 'DELETE' }, token),
+
+  aiChat: (token: string, payload: AiChatPayload) =>
+    request<{ text: string }>('/ai/chat', { method: 'POST', body: JSON.stringify(payload) }, token),
+};

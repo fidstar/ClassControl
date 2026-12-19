@@ -90,7 +90,7 @@ export function CarePage() {
       <PageHeader
         eyebrow="SECTION 05 · 关怀"
         title="成长与关怀"
-        desc="心理与公益委员按分工记录关怀情况，班长与团支书可查看全部但不可编辑；只记录文字观察，不打分、不排名。"
+        desc="按分工记录关怀情况，不做诊断、不打分。"
         actions={<Chip tone="muted">{roleName(currentRole)}</Chip>}
       />
 

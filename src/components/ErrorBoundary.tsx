@@ -3,7 +3,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 
 /**
  * 页面级错误边界：某个模块渲染崩溃时只替换内容区，
- * 侧边栏与顶栏仍可用，用户可以切到别的模块继续演示。
+ * 侧边栏与顶栏仍可用，用户可以切到别的模块继续使用。
  */
 export class ErrorBoundary extends Component<
   { children: ReactNode; label?: string },

@@ -1,12 +1,11 @@
 import { BedDouble, FileSpreadsheet, FileText, Trash2, Upload } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { canEdit } from '@/core/permissions';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
-import { api } from '@/api/client';
 import { roleName } from '@/core/roles';
 import { HYGIENE_PASS_LINE } from '@/core/constants';
 import type { Student } from '@/types';
@@ -91,17 +90,13 @@ export function DormPage() {
   const toast = useToastStore((s) => s.push);
 
   const editable = canEdit('dorm', currentRole);
-  const [students, setStudents] = useState<Student[]>([]);
+  const students = useDataStore((s) => s.students);
   const [week, setWeek] = useState('第 13 周');
   const [preview, setPreview] = useState<ParsedRow[] | null>(null);
   const [docName, setDocName] = useState('');
   const [parsing, setParsing] = useState(false);
   const excelRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    api.listStudents().then(setStudents).catch(() => setStudents([]));
-  }, []);
 
   const dorms = useMemo(() => Array.from(new Set(students.map((student) => student.dorm))).sort(), [students]);
 
@@ -182,7 +177,7 @@ export function DormPage() {
       <PageHeader
         eyebrow="SECTION 05 · 宿舍"
         title="宿舍与卫生"
-        desc="生活委员每周上传检查结果（Excel 登记表 + Word 公示），系统自动匹配本班寝室并生成学期折线图；其他岗位只读。"
+        desc="生活委员上传 Excel 登记表与公示文档，系统自动生成趋势。"
         actions={<Chip tone={editable ? 'ok' : 'muted'}>{editable ? '可编辑' : '只读'}</Chip>}
       />
 

@@ -1,12 +1,13 @@
 import { Suspense, lazy, useEffect } from 'react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/primitives';
 import { NAV_GROUPS } from '@/core/nav';
-import { api } from '@/api/client';
-import { useAppStore } from '@/store/appStore';
+import { ServerError } from '@/api/server';
+import { clearLocalData, startSync } from '@/store/sync';
+import { useSessionStore } from '@/store/sessionStore';
 import { ModulePlaceholder } from '@/pages/ModulePlaceholder';
 import { NotFound } from '@/pages/Forbidden';
 import { ModuleGate } from './ModuleGate';
@@ -42,12 +43,16 @@ const AnnouncementsPage = lazy(() =>
 );
 const TasksPage = lazy(() => import('@/pages/TasksPage').then((m) => ({ default: m.TasksPage })));
 const CarePage = lazy(() => import('@/pages/CarePage').then((m) => ({ default: m.CarePage })));
+const ThemePage = lazy(() => import('@/pages/ThemePage').then((m) => ({ default: m.ThemePage })));
+const AiPage = lazy(() => import('@/pages/AiPage').then((m) => ({ default: m.AiPage })));
 const RolesPage = lazy(() => import('@/pages/RolesPage').then((m) => ({ default: m.RolesPage })));
 const AuditPage = lazy(() => import('@/pages/AuditPage').then((m) => ({ default: m.AuditPage })));
-const BindPage = lazy(() => import('@/pages/BindPage').then((m) => ({ default: m.BindPage })));
+const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const StoragePage = lazy(() => import('@/pages/StoragePage').then((m) => ({ default: m.StoragePage })));
 
 const PAGES: Partial<Record<string, ComponentType>> = {
   dashboard: Dashboard,
+  ai: AiPage,
   todos: TodosPage,
   students: StudentsPage,
   profiles: ProfilesPage,
@@ -62,6 +67,7 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   tasks: TasksPage,
   care: CarePage,
   settings: RolesPage,
+  theme: ThemePage,
   audit: AuditPage,
 };
 
@@ -87,28 +93,61 @@ function RouteFallback() {
   );
 }
 
+/** 未登录去登录页；未配置存储先去 Gitee 配置 */
+function RequireSession({ children }: { children: ReactNode }) {
+  const token = useSessionStore((s) => s.token);
+  const storageReady = useSessionStore((s) => s.storageReady);
+  if (!token) return <Navigate to="/login" replace />;
+  if (!storageReady) return <Navigate to="/storage" replace />;
+  return <>{children}</>;
+}
+
 export function AppRouter() {
-  const initSettings = useAppStore((s) => s.initSettings);
+  const token = useSessionStore((s) => s.token);
 
   useEffect(() => {
-    api
-      .getClassSettings()
-      .then((settings) =>
-        initSettings({
-          className: settings.className,
-          term: settings.term,
-          enabledRoles: settings.enabledRoles,
-        }),
-      )
-      .catch(() => undefined);
-  }, [initSettings]);
+    if (!token) return;
+    startSync();
+    useSessionStore
+      .getState()
+      .refreshClass()
+      .catch((error) => {
+        if (error instanceof ServerError && error.status === 401) {
+          clearLocalData();
+          useSessionStore.getState().logout();
+        }
+      });
+  }, [token]);
 
   const items = NAV_GROUPS.flatMap((group) => group.items);
 
   return (
     <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
-        <Route element={<AppShell />}>
+        <Route
+          path="/login"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <LoginPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/storage"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <StoragePage />
+            </Suspense>
+          }
+        />
+
+        <Route
+          element={
+            <RequireSession>
+              <AppShell />
+            </RequireSession>
+          }
+        >
           <Route index element={<Navigate to="/dashboard" replace />} />
           {items.map((item) => (
             <Route
@@ -124,14 +163,6 @@ export function AppRouter() {
               }
             />
           ))}
-          <Route
-            path="/bind"
-            element={
-              <Suspense fallback={<RouteFallback />}>
-                <BindPage />
-              </Suspense>
-            }
-          />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

@@ -10,9 +10,11 @@ import {
   ListChecks,
   ListTodo,
   Megaphone,
+  Palette,
   Receipt,
   ScrollText,
   Settings,
+  Sparkles,
   Users,
   Workflow,
 } from 'lucide-react';
@@ -47,6 +49,14 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: LayoutDashboard,
         part: 1,
         desc: '今日概览、待我处理、班级时间线',
+      },
+      {
+        module: 'ai',
+        label: 'AI 助手',
+        path: '/ai',
+        icon: Sparkles,
+        part: 5,
+        desc: '接入云端模型，按模块生成行动建议',
       },
       {
         module: 'todos',
@@ -195,6 +205,14 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Settings,
         part: 1,
         desc: '岗位开关、口令绑定、班级信息、权限移交',
+      },
+      {
+        module: 'theme',
+        label: '主题',
+        path: '/theme',
+        icon: Palette,
+        part: 5,
+        desc: '11 套配色、日夜模式、自定义背景与模糊',
       },
       {
         module: 'audit',

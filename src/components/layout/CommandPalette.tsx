@@ -3,9 +3,6 @@ import { ArrowRight, CornerDownLeft, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useVisibleNav } from '@/hooks/useVisibleNav';
 import { Modal } from '@/components/ui/Modal';
-import { canView } from '@/core/permissions';
-import { useAppStore } from '@/store/appStore';
-import { roleName } from '@/core/roles';
 
 interface Entry {
   key: string;
@@ -17,9 +14,6 @@ interface Entry {
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const groups = useVisibleNav();
-  const setRole = useAppStore((s) => s.setRole);
-  const enabledRoles = useAppStore((s) => s.enabledRoles);
-  const currentRole = useAppStore((s) => s.currentRole);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,25 +26,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
   }, [open]);
 
-  const entries = useMemo<Entry[]>(() => {
-    const navEntries: Entry[] = groups.flatMap((group) =>
-      group.items.map((item) => ({
-        key: `nav-${item.path}`,
-        label: item.label,
-        hint: `${group.label} · ${item.desc}`,
-        run: () => navigate(item.path),
-      })),
-    );
-    const roleEntries: Entry[] = enabledRoles
-      .filter((role) => role !== currentRole && canView('dashboard', role))
-      .map((role) => ({
-        key: `role-${role}`,
-        label: `切换到 ${roleName(role)} 视角`,
-        hint: '演示模式 · 权限即时重算',
-        run: () => setRole(role),
-      }));
-    return [...navEntries, ...roleEntries];
-  }, [groups, enabledRoles, currentRole, navigate, setRole]);
+  const entries = useMemo<Entry[]>(
+    () =>
+      groups.flatMap((group) =>
+        group.items.map((item) => ({
+          key: `nav-${item.path}`,
+          label: item.label,
+          hint: `${group.label} · ${item.desc}`,
+          run: () => navigate(item.path),
+        })),
+      ),
+    [groups, navigate],
+  );
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -71,7 +58,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="快速跳转" desc="搜索模块名称，或直接切换身份视角" width={560}>
+    <Modal open={open} onClose={onClose} title="快速跳转" desc="搜索模块名称" width={560}>
       <div className="flex items-center gap-2.5 rounded-field border border-line bg-surface2 px-3 py-2.5">
         <Search size={16} className="text-faint" />
         <input
@@ -92,7 +79,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               exec(filtered[active]);
             }
           }}
-          placeholder="输入关键词，例如：成绩 / 岗位 / 工单"
+          placeholder="输入关键词，例如：成绩 / 岗位 / 待办"
           className="w-full bg-transparent text-subhead text-ink outline-none placeholder:text-faint"
         />
         <span className="flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-tiny text-faint">
