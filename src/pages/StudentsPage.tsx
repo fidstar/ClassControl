@@ -1,8 +1,9 @@
 import { BedDouble, Check, Copy, Download, Search, Upload, Users, X } from 'lucide-react';
 import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
+import { Button, Card, Chip, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
+import { RollcallPanel } from './students/RollcallPanel';
 import { canEdit } from '@/core/permissions';
 import { initialOf } from '@/core/roster';
 import { ROLES, roleName } from '@/core/roles';
@@ -256,8 +257,10 @@ export function StudentsPage() {
   const toast = useToastStore((s) => s.push);
 
   const [keyword, setKeyword] = useState('');
+  const [tab, setTab] = useState<'roster' | 'rollcall'>('roster');
   const [view, setView] = useState<RosterView>('all');
-  const [alpha, setAlpha] = useState(true);
+  // 默认按学号顺序展示，首字母分组由用户主动开启，避免首次进入时误以为排序异常
+  const [alpha, setAlpha] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detail, setDetail] = useState<Student | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -541,7 +544,7 @@ export function StudentsPage() {
     const academic = visible.filter((student) => student.roles.includes('academic'));
     const others = visible.filter(
       (student) =>
-        student.roles.length > 0 &&
+        student.roles.some((role) => role !== 'dormhead') &&
         !student.roles.includes('monitor') &&
         !student.roles.includes('secretary') &&
         !student.roles.includes('academic'),
@@ -568,7 +571,7 @@ export function StudentsPage() {
         {others.length > 0 && (
           <section>
             <div className="mb-3 border-b-2 border-dashed border-line pb-1.5 pl-1 text-[18px] font-semibold text-faint">
-              其他班委（含寝室长）
+              其他班委（不含寝室长）
             </div>
             <div className="grid gap-2.5">{others.map(renderCard)}</div>
           </section>
@@ -611,6 +614,21 @@ export function StudentsPage() {
         }
       />
 
+      <div className="mb-4">
+        <Segmented<'roster' | 'rollcall'>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'roster', label: '花名册' },
+            { value: 'rollcall', label: '点名' },
+          ]}
+        />
+      </div>
+
+      {tab === 'rollcall' ? (
+        <RollcallPanel onImportRoster={editable ? () => fileRef.current?.click() : undefined} />
+      ) : (
+        <>
       {students.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted">
           <span>
@@ -753,6 +771,8 @@ export function StudentsPage() {
           </div>
         )}
       </Card>
+        </>
+      )}
 
       {/* 信息卡 */}
       <Modal

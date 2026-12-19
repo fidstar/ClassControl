@@ -197,6 +197,18 @@ a {
     border-color: var(--line-strong);
   }
 
+  /* 切换主题时临时关闭过渡，避免几十个元素同时重绘造成卡顿 */
+  .theme-switching *,
+  .theme-switching *::before,
+  .theme-switching *::after {
+    transition: none !important;
+  }
+  /* 背景图单独合成层，减少模糊重绘对首屏的干扰 */
+  .app-background {
+    contain: paint;
+    will-change: filter;
+  }
+
   /* 节点图画布：深色网格背景，对齐蓝图编辑器的视觉；尺寸固定，内容由缩放/平移控制 */
   .node-canvas {
     background-color: #1d1f24;

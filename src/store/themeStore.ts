@@ -28,12 +28,16 @@ export const useThemeStore = create<ThemeState>()(
       blur: 14,
 
       setMode: (mode) => {
-        set({ mode });
-        applyTheme();
+        withThemeTransitionOff(() => {
+          set({ mode });
+          applyTheme();
+        });
       },
       toggleMode: () => {
-        set({ mode: get().mode === 'dark' ? 'light' : 'dark' });
-        applyTheme();
+        withThemeTransitionOff(() => {
+          set({ mode: get().mode === 'dark' ? 'light' : 'dark' });
+          applyTheme();
+        });
       },
       setTheme: (themeId) => {
         set({ themeId });
@@ -66,6 +70,21 @@ export const useThemeStore = create<ThemeState>()(
     },
   ),
 );
+
+/**
+ * 切换配色时短暂关闭全局过渡：
+ * 否则几十个元素同时跑颜色过渡 + 背景模糊重绘，会明显卡顿。
+ */
+function withThemeTransitionOff(run: () => void): void {
+  if (typeof document === 'undefined') {
+    run();
+    return;
+  }
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  run();
+  window.setTimeout(() => root.classList.remove('theme-switching'), 80);
+}
 
 /** 把当前主题写入 :root 的 CSS 变量 */
 export function applyTheme(): void {

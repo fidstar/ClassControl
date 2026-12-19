@@ -65,11 +65,22 @@ export interface LedgerEntry {
   by: string;
 }
 
+export interface RollcallPerson {
+  id: string;
+  name: string;
+  dorm?: string;
+}
+
 export interface RollcallTask {
   id: string;
   name: string;
+  /** 学生点名模式的置灰名单（历史字段，保留兼容） */
   dimmed: string[];
   at: string;
+  /** 各点名模式各自独立的置灰名单，避免不同分类互相影响 */
+  modes?: Record<string, string[]>;
+  /** 临时加入的点名人物（不在班级名册内） */
+  extras?: RollcallPerson[];
 }
 
 export interface InspectionDoc {
@@ -97,7 +108,7 @@ interface DataState {
 
   importRoster: (students: Student[]) => void;
 
-  addWorkflow: (run: Omit<WorkflowRun, 'id' | 'createdAt'>) => void;
+  addWorkflow: (run: Omit<WorkflowRun, 'id' | 'createdAt'>) => string;
   reviewWorkflow: (id: string, pass: boolean, note?: string) => void;
   completeNode: (workflowId: string, nodeId: string) => void;
   /** 改流程标题 */
@@ -121,7 +132,10 @@ interface DataState {
   removeLedgerEntry: (id: string) => void;
 
   createRollcall: (name: string) => string;
-  setRollcallDimmed: (taskId: string, ids: string[]) => void;
+  setRollcallDimmed: (taskId: string, mode: string, ids: string[]) => void;
+  removeRollcall: (taskId: string) => void;
+  addRollcallPerson: (taskId: string, name: string) => void;
+  removeRollcallPerson: (taskId: string, personId: string) => void;
 }
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -148,10 +162,13 @@ export const useDataStore = create<DataState>()(
 
       importRoster: (students) => set({ students }),
 
-      addWorkflow: (run) =>
+      addWorkflow: (run) => {
+        const id = uid('wf');
         set((state) => ({
-          workflows: [{ ...run, id: uid('wf'), createdAt: new Date().toISOString() }, ...state.workflows],
-        })),
+          workflows: [{ ...run, id, createdAt: new Date().toISOString() }, ...state.workflows],
+        }));
+        return id;
+      },
       reviewWorkflow: (id, pass, note) =>
         set((state) => ({
           workflows: state.workflows.map((run) =>
@@ -264,9 +281,43 @@ export const useDataStore = create<DataState>()(
         }));
         return id;
       },
-      setRollcallDimmed: (taskId, ids) =>
+      setRollcallDimmed: (taskId, mode, ids) =>
         set((state) => ({
-          rollcalls: state.rollcalls.map((task) => (task.id === taskId ? { ...task, dimmed: ids } : task)),
+          rollcalls: state.rollcalls.map((task) =>
+            task.id === taskId
+              ? {
+                  ...task,
+                  modes: { ...(task.modes ?? {}), [mode]: ids },
+                  // 学生点名同时写回历史字段，成绩/看板仍按它统计
+                  ...(mode === 'student' ? { dimmed: ids } : {}),
+                }
+              : task,
+          ),
+        })),
+      removeRollcall: (taskId) =>
+        set((state) => ({ rollcalls: state.rollcalls.filter((task) => task.id !== taskId) })),
+      addRollcallPerson: (taskId, name) =>
+        set((state) => ({
+          rollcalls: state.rollcalls.map((task) =>
+            task.id === taskId
+              ? { ...task, extras: [...(task.extras ?? []), { id: uid('rcp'), name }] }
+              : task,
+          ),
+        })),
+      removeRollcallPerson: (taskId, personId) =>
+        set((state) => ({
+          rollcalls: state.rollcalls.map((task) => {
+            if (task.id !== taskId) return task;
+            const modes = Object.fromEntries(
+              Object.entries(task.modes ?? {}).map(([mode, ids]) => [mode, ids.filter((id) => id !== personId)]),
+            );
+            return {
+              ...task,
+              extras: (task.extras ?? []).filter((person) => person.id !== personId),
+              modes,
+              dimmed: task.dimmed.filter((id) => id !== personId),
+            };
+          }),
         })),
     }),
     {

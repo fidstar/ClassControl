@@ -23,9 +23,6 @@ const StudentsPage = lazy(() =>
 const ProfilesPage = lazy(() =>
   import('@/pages/ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
 );
-const RollcallPage = lazy(() =>
-  import('@/pages/RollcallPage').then((m) => ({ default: m.RollcallPage })),
-);
 const WorkflowPage = lazy(() =>
   import('@/pages/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
 );
@@ -61,7 +58,6 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   todos: TodosPage,
   students: StudentsPage,
   profiles: ProfilesPage,
-  rollcall: RollcallPage,
   workflow: WorkflowPage,
   dorm: DormPage,
   tickets: TicketsPage,
@@ -197,9 +193,7 @@ export function AppRouter() {
               }
             />
           ))}
-          <Route
-            path="workflow/:id"
-            element={
+          <Route path="workflow/:id" element={
               <ModuleGate module="workflow">
                 <ErrorBoundary label="流程设置">
                   <Suspense fallback={<RouteFallback />}>
@@ -209,6 +203,8 @@ export function AppRouter() {
               </ModuleGate>
             }
           />
+          {/* 点名已合并进班级名册，旧链接统一跳转 */}
+          <Route path="rollcall" element={<Navigate to="/students" replace />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

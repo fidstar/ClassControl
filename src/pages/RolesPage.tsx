@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Eye, EyeOff, KeyRound, Link2Off, RotateCcw, Save, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, Eye, EyeOff, KeyRound, Link2Off, RotateCcw, Save, ShieldCheck, Store, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Chip, PageHeader, Switch } from '@/components/ui/primitives';
@@ -255,6 +255,18 @@ export function RolesPage() {
           关闭岗位会同时隐藏菜单、拦截路由，并把在途任务与审批移交班长；数据不删除，随时可重新开启。
         </p>
       </div>
+
+      {currentRole === 'monitor' && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-panel border border-line bg-surface px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Store size={16} className="shrink-0 text-accent" />
+            <p className="min-w-0 text-footnote text-muted">班级数据存放在你自己的 Gitee 仓库，令牌只保存在服务端</p>
+          </div>
+          <Link to="/storage" className="shrink-0 text-footnote text-accent hover:underline">
+            配置 Gitee 存储 →
+          </Link>
+        </div>
+      )}
 
       <h2 className="mb-3 mt-7 flex items-center gap-2 text-headline text-ink">
         <CheckCircle2 size={16} className="text-ok" /> 在岗岗位

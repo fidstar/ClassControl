@@ -81,24 +81,31 @@ export function DistributionChart({ buckets }: { buckets: { label: string; count
 export function SubjectAvgBars({
   items,
 }: {
-  items: { subject: string; average: number; passRate: number }[];
+  items: { subject: string; average: number; passRate: number; count?: number }[];
 }) {
+  if (!items.length) {
+    return <p className="text-footnote text-muted">这场考试还没有科目，可在「考试设置」中添加。</p>;
+  }
   return (
     <div className="grid gap-3">
       {items.map((item, index) => (
         <div key={item.subject}>
           <div className="flex items-baseline justify-between">
             <span className="text-footnote text-ink">{item.subject}</span>
-            <span className="text-tiny tabular-nums text-muted">
-              均分 <span className="font-semibold text-ink">{item.average.toFixed(1)}</span> · 及格率{' '}
-              {item.passRate.toFixed(0)}%
-            </span>
+            {item.count === 0 ? (
+              <span className="text-tiny text-faint">暂无成绩</span>
+            ) : (
+              <span className="text-tiny tabular-nums text-muted">
+                均分 <span className="font-semibold text-ink">{item.average.toFixed(1)}</span> · 及格率{' '}
+                {item.passRate.toFixed(0)}%
+              </span>
+            )}
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[rgba(120,120,128,0.16)]">
             <div
               className="h-full rounded-full transition-[width] duration-500 ease-apple"
               style={{
-                width: `${Math.min(100, item.average)}%`,
+                width: `${Math.min(100, item.count === 0 ? 0 : item.average)}%`,
                 background: SERIES_COLORS[index % SERIES_COLORS.length],
               }}
             />

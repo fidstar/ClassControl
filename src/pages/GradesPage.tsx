@@ -1,18 +1,30 @@
-import { Download, FileSpreadsheet, GraduationCap, Sparkles, Trash2 } from 'lucide-react';
+import { Download, FileSpreadsheet, GraduationCap, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, EmptyState, PageHeader, StatBlock } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { can, canEdit } from '@/core/permissions';
 import { rosterStudentId } from '@/core/roster';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { DistributionChart, SubjectAvgBars, TermTrend } from './grades/charts';
+import { ExamSettingsModal } from './grades/ExamSettingsModal';
+import {
+  SubjectEditor,
+  draftNames,
+  draftRenames,
+  draftsFromSubjects,
+  validateDrafts,
+  type SubjectDraft,
+} from './grades/SubjectEditor';
 import {
   DIST_BUCKETS,
   PASS_LINE,
+  remapScores,
   useGradesStore,
   type GradeExam,
+  type GradeExamPatch,
   type GradeRow,
   type UnmatchedRow,
 } from './grades/store';
@@ -26,7 +38,7 @@ interface InvalidScore {
 
 interface PreviewExam {
   fileName: string;
-  subjects: string[];
+  drafts: SubjectDraft[];
   rows: GradeRow[];
   unmatched: UnmatchedRow[];
   invalid: InvalidScore[];
@@ -139,6 +151,7 @@ export function GradesPage() {
   const toast = useToastStore((s) => s.push);
   const exams = useGradesStore((s) => s.exams);
   const addExam = useGradesStore((s) => s.addExam);
+  const updateExam = useGradesStore((s) => s.updateExam);
   const removeExam = useGradesStore((s) => s.removeExam);
 
   const students = useDataStore((s) => s.students);
@@ -147,6 +160,8 @@ export function GradesPage() {
   const [selectedId, setSelectedId] = useState('');
   const [preview, setPreview] = useState<PreviewExam | null>(null);
   const [pendingDelete, setPendingDelete] = useState<GradeExam | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsExamId, setSettingsExamId] = useState('');
   const [parsing, setParsing] = useState(false);
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -161,6 +176,18 @@ export function GradesPage() {
     [exams],
   );
   const selected = sortedExams.find((exam) => exam.id === selectedId) ?? sortedExams[0];
+  const examOptions = useMemo(
+    () => sortedExams.map((exam) => ({ value: exam.id, label: `${exam.exam} · ${exam.term}` })),
+    [sortedExams],
+  );
+
+  // 个人视角只列出本人有成绩的场次，避免切到空场次
+  const me = useMemo(() => students.find((student) => student.id === rosterStudentId('member')), [students]);
+  const myExams = useMemo(
+    () => (me ? sortedExams.filter((exam) => exam.rows.some((row) => row.studentId === me.id)) : []),
+    [sortedExams, me],
+  );
+  const personalExam = myExams.find((exam) => exam.id === selectedId) ?? myExams[0];
 
   const stats = useMemo(() => {
     if (!selected) return null;
@@ -188,17 +215,15 @@ export function GradesPage() {
   }, [selected, exams]);
 
   const personal = useMemo(() => {
-    if (!selected) return null;
-    const me = students.find((student) => student.id === rosterStudentId('member'));
-    if (!me) return null;
-    const row = selected.rows.find((item) => item.studentId === me.id);
+    if (!personalExam || !me) return null;
+    const row = personalExam.rows.find((item) => item.studentId === me.id);
     if (!row) return null;
     return {
-      exam: selected,
+      exam: personalExam,
       name: me.name,
-      items: selected.subjects.map((subject) => {
+      items: personalExam.subjects.map((subject) => {
         const mine = row.scores[subject];
-        const values = selected.rows
+        const values = personalExam.rows
           .map((item) => item.scores[subject])
           .filter((value): value is number => typeof value === 'number');
         const classAvg = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
@@ -209,9 +234,9 @@ export function GradesPage() {
           diff: typeof mine === 'number' ? mine - classAvg : null,
         };
       }),
-      average: rowAverage(selected, row),
+      average: rowAverage(personalExam, row),
     };
-  }, [selected, students]);
+  }, [personalExam, me]);
   const handleFile = async (file: File) => {
     setParsing(true);
     try {
@@ -263,9 +288,10 @@ export function GradesPage() {
       });
 
       if (!rows.length) throw new Error('没有匹配到本班学号，请先核对名册');
+      const subjectNames = Array.from(new Set(subjectCols.map((item) => item.subject)));
       setPreview({
         fileName: file.name,
-        subjects: subjectCols.map((item) => item.subject),
+        drafts: draftsFromSubjects(subjectNames),
         rows,
         unmatched,
         invalid,
@@ -289,12 +315,19 @@ export function GradesPage() {
       });
       return;
     }
-    addExam({
+    const subjectError = validateDrafts(preview.drafts);
+    if (subjectError) {
+      toast('科目设置有误', { tone: 'warn', desc: subjectError });
+      return;
+    }
+    const subjects = draftNames(preview.drafts);
+    const rows = remapScores(preview.rows, subjects, draftRenames(preview.drafts));
+    const id = addExam({
       term: cleanTerm,
       exam: cleanExam,
-      subjects: preview.subjects,
+      subjects,
       source: preview.fileName,
-      rows: preview.rows,
+      rows,
     });
     pushAudit({
       actor: '学习委员',
@@ -310,7 +343,7 @@ export function GradesPage() {
       }`,
     });
     setPreview(null);
-    setSelectedId('');
+    setSelectedId(id);
   };
 
   const confirmDelete = () => {
@@ -325,6 +358,36 @@ export function GradesPage() {
     });
     toast('已删除该场成绩', { tone: 'warn' });
     setPendingDelete(null);
+    setSelectedId('');
+  };
+
+  const openExamSettings = (examId?: string) => {
+    const target = examId || selected?.id;
+    if (!target) return;
+    setSettingsExamId(target);
+    setSettingsOpen(true);
+  };
+
+  const saveExamSettings = (exam: GradeExam, patch: Required<GradeExamPatch>) => {
+    updateExam(exam.id, patch);
+    pushAudit({
+      actor: '学习委员',
+      action: '修改考试设置',
+      target: `${patch.term} ${patch.exam}`,
+      scope: `${patch.subjects.length} 个科目`,
+      result: 'ok',
+    });
+    toast('考试设置已保存', {
+      tone: 'ok',
+      desc: `${patch.exam} · ${patch.term}，统计已按 ${patch.subjects.length} 个科目重算`,
+    });
+    setSettingsOpen(false);
+    setSelectedId(exam.id);
+  };
+
+  const deleteExamFromSettings = (exam: GradeExam) => {
+    setSettingsOpen(false);
+    setPendingDelete(exam);
   };
 
   const exportCsv = () => {
@@ -367,12 +430,28 @@ export function GradesPage() {
           desc="个人视角只展示本人成绩与班级均值，看不到任何其他同学的成绩明细。"
           actions={roleChip}
         />
+        {myExams.length > 0 && (
+          <Card className="mb-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="block w-[280px] max-w-full">
+                <span className="mb-1 block text-footnote text-muted">查看场次</span>
+                <Select
+                  value={personalExam?.id ?? ''}
+                  options={myExams.map((exam) => ({ value: exam.id, label: `${exam.exam} · ${exam.term}` }))}
+                  onChange={setSelectedId}
+                  ariaLabel="选择查看的考试场次"
+                />
+              </div>
+              <p className="pb-2 text-tiny text-faint">共 {myExams.length} 场有你本人的成绩记录</p>
+            </div>
+          </Card>
+        )}
         {!personal ? (
           <Card>
             <EmptyState
               icon={<GraduationCap size={20} />}
               title="暂无你的成绩记录"
-              desc="学习委员导入成绩后，这里只显示你本人的科目分数与班级均分对照。"
+              desc="学习委员导入成绩后，这里只显示你本人的科目分数与班级均分对照；已导入的历史场次会出现在上方场次选择里。"
             />
           </Card>
         ) : (
@@ -386,10 +465,15 @@ export function GradesPage() {
               />
               <StatBlock
                 label="最高科目"
-                value={personal.items.reduce((acc, item) => ((item.mine ?? 0) > (acc.mine ?? 0) ? item : acc)).subject}
+                value={
+                  personal.items.length
+                    ? personal.items.reduce((acc, item) => ((item.mine ?? 0) > (acc.mine ?? 0) ? item : acc))
+                        .subject
+                    : '—'
+                }
                 hint="按本人得分"
               />
-              <StatBlock label="参考场次" value={exams.length} unit="场" hint="历次导入累计" />
+              <StatBlock label="参考场次" value={myExams.length} unit="场" hint="含本人成绩的场次" />
             </div>
             <Card padded={false}>
               <div className="px-5 pb-2 pt-4">
@@ -406,6 +490,13 @@ export function GradesPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {personal.items.length === 0 && (
+                    <tr className="border-t border-line">
+                      <td colSpan={4} className="px-5 py-6 text-center text-footnote text-faint">
+                        这场考试暂无科目，待学习委员在「考试设置」中补充。
+                      </td>
+                    </tr>
+                  )}
                   {personal.items.map((item) => (
                     <tr key={item.subject} className="border-t border-line">
                       <td className="px-5 py-2.5 text-ink">{item.subject}</td>
@@ -455,8 +546,46 @@ export function GradesPage() {
         }
       />
 
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-end gap-3">
+            <div className="block w-[280px] max-w-full">
+              <span className="mb-1 block text-footnote text-muted">查看场次</span>
+              {sortedExams.length ? (
+                <Select
+                  value={selected?.id ?? ''}
+                  options={examOptions}
+                  onChange={setSelectedId}
+                  ariaLabel="选择查看的考试场次"
+                />
+              ) : (
+                <p className="flex h-[42px] items-center rounded-field border border-dashed border-line px-3 text-footnote text-faint">
+                  还没有考试场次
+                </p>
+              )}
+            </div>
+            {selected && (
+              <div className="flex flex-wrap items-center gap-1.5 pb-2.5">
+                <Chip tone="muted">{selected.term}</Chip>
+                <Chip tone="accent">{selected.subjects.length} 科</Chip>
+                <Chip tone="muted">{scoredCount(selected)} 人</Chip>
+                <span className="text-tiny text-faint">
+                  导入于 {new Date(selected.importedAt).toLocaleDateString('zh-CN')}
+                </span>
+              </div>
+            )}
+          </div>
+          {editable && (
+            <Button size="sm" variant="ghost" disabled={!selected} onClick={() => openExamSettings()}>
+              <SlidersHorizontal size={14} /> 考试设置
+            </Button>
+          )}
+        </div>
+      </Card>
+
       {editable && (
         <Card className="mb-4">
+          <h2 className="mb-3 text-headline text-ink">导入成绩</h2>
           <div className="flex flex-wrap items-end gap-3">
             <label className="block">
               <span className="mb-1 block text-footnote text-muted">学期</span>
@@ -517,7 +646,7 @@ export function GradesPage() {
               tone={stats.passRate >= 90 ? 'ok' : stats.passRate >= 75 ? 'default' : 'danger'}
               hint={`及格线 ${PASS_LINE} 分`}
             />
-            <StatBlock label="科目数" value={selected.subjects.length} unit="科" hint="按表头自动识别" />
+            <StatBlock label="科目数" value={selected.subjects.length} unit="科" hint="可在考试设置中增删改" />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
@@ -567,16 +696,33 @@ export function GradesPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {stats.subjectStats.length === 0 && (
+                    <tr className="border-t border-line">
+                      <td colSpan={5} className="px-5 py-6 text-center text-footnote text-faint">
+                        该场考试还没有科目，可在「考试设置」中添加。
+                      </td>
+                    </tr>
+                  )}
                   {stats.subjectStats.map((item) => (
                     <tr key={item.subject} className="border-t border-line">
                       <td className="px-5 py-2.5 text-ink">{item.subject}</td>
-                      <td className="px-2 py-2.5 text-right tabular-nums text-ink">{item.average.toFixed(1)}</td>
-                      <td className="px-2 py-2.5 text-right tabular-nums text-muted">{item.max}</td>
-                      <td className="px-2 py-2.5 text-right tabular-nums text-muted">{item.min}</td>
+                      <td className="px-2 py-2.5 text-right tabular-nums text-ink">
+                        {item.count ? item.average.toFixed(1) : '—'}
+                      </td>
+                      <td className="px-2 py-2.5 text-right tabular-nums text-muted">
+                        {item.count ? item.max : '—'}
+                      </td>
+                      <td className="px-2 py-2.5 text-right tabular-nums text-muted">
+                        {item.count ? item.min : '—'}
+                      </td>
                       <td className="px-5 py-2.5 text-right">
-                        <Chip tone={item.passRate >= 90 ? 'ok' : item.passRate >= 75 ? 'accent' : 'danger'}>
-                          {item.passRate.toFixed(0)}%
-                        </Chip>
+                        {item.count ? (
+                          <Chip tone={item.passRate >= 90 ? 'ok' : item.passRate >= 75 ? 'accent' : 'danger'}>
+                            {item.passRate.toFixed(0)}%
+                          </Chip>
+                        ) : (
+                          <span className="text-tiny text-faint">暂无成绩</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -611,14 +757,24 @@ export function GradesPage() {
                         </p>
                       </button>
                       {editable && (
-                        <button
-                          type="button"
-                          aria-label="删除该场成绩"
-                          onClick={() => setPendingDelete(exam)}
-                          className="text-faint transition-colors hover:text-danger"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            aria-label="编辑该场考试"
+                            onClick={() => openExamSettings(exam.id)}
+                            className="text-faint transition-colors hover:text-accent"
+                          >
+                            <SlidersHorizontal size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="删除该场成绩"
+                            onClick={() => setPendingDelete(exam)}
+                            className="text-faint transition-colors hover:text-danger"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
                       )}
                     </div>
                   ))}
@@ -662,7 +818,7 @@ export function GradesPage() {
         onClose={() => setPreview(null)}
         title={`导入预览 · ${examName}`}
         desc="确认后写入成绩库，并刷新班级分布与学期趋势"
-        width={560}
+        width={600}
         footer={
           <>
             <Button variant="ghost" size="sm" onClick={() => setPreview(null)}>
@@ -694,7 +850,15 @@ export function GradesPage() {
                 <p className="text-footnote text-danger">{preview.invalid.length} 个</p>
               </div>
             </div>
-            <p className="mt-3 text-footnote text-muted">识别到科目：{preview.subjects.join(' / ')}</p>
+            <div className="mt-3 rounded-panel border border-line px-3 py-3">
+              <SubjectEditor
+                drafts={preview.drafts}
+                onChange={(drafts) => setPreview((prev) => (prev ? { ...prev, drafts } : prev))}
+              />
+              <p className="mt-2 text-tiny leading-relaxed text-faint">
+                科目由表头自动识别，可在这里改名、删除或补录；确认导入后统计只按保留的科目计算。
+              </p>
+            </div>
             {preview.unmatched.length > 0 && (
               <div className="mt-3 max-h-[180px] overflow-y-auto rounded-panel border border-line">
                 <table className="w-full text-footnote">
@@ -792,6 +956,15 @@ export function GradesPage() {
         )}
       </Modal>
 
+      <ExamSettingsModal
+        open={settingsOpen}
+        exams={sortedExams}
+        examId={settingsExamId}
+        onClose={() => setSettingsOpen(false)}
+        onSave={saveExamSettings}
+        onDelete={deleteExamFromSettings}
+      />
+
       <Modal
         open={Boolean(pendingDelete)}
         onClose={() => setPendingDelete(null)}
@@ -803,7 +976,7 @@ export function GradesPage() {
             <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
               取消
             </Button>
-            <Button size="sm" onClick={confirmDelete}>
+            <Button variant="danger" size="sm" onClick={confirmDelete}>
               删除
             </Button>
           </>

@@ -1,7 +1,6 @@
 import {
   BarChart3,
   BedDouble,
-  CalendarCheck,
   Contact,
   GraduationCap,
   HeartHandshake,
@@ -70,7 +69,7 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/students',
         icon: Users,
         part: 2,
-        desc: '导入名册、多视图浏览、按岗位分组',
+        desc: '导入名册、点名、多视图浏览与按岗位分组',
       },
       {
         module: 'profiles',
@@ -116,14 +115,6 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'data',
     label: '数据',
     items: [
-      {
-        module: 'rollcall',
-        label: '点名',
-        path: '/rollcall',
-        icon: CalendarCheck,
-        part: 3,
-        desc: '6 种点名模式、置灰标记、导出名单',
-      },
       {
         module: 'grades',
         label: '成绩中心',
