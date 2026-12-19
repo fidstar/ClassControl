@@ -1,8 +1,8 @@
-import { Check, Copy, KeyRound, ListPlus, Loader2, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { Copy, ListPlus, Loader2, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button, Card, Chip, PageHeader, Segmented, Switch } from '@/components/ui/primitives';
 import { serverApi, ServerError } from '@/api/server';
-import { AI_PROVIDERS, providerById } from '@/core/aiProviders';
+import { providerById } from '@/core/aiProviders';
 import { todayIso } from '@/core/date';
 import { canEdit } from '@/core/permissions';
 import { roleName, ROLES } from '@/core/roles';
@@ -17,9 +17,10 @@ import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/store/toastStore';
 import { useAiStore } from '@/store/aiStore';
-import type { AiModuleKey, AiThinking } from '@/store/aiStore';
+import type { AiModuleKey } from '@/store/aiStore';
 import type { RoleId } from '@/types';
 import { buildModuleContext } from './ai/context';
+import { ModelSettings } from './ai/ModelSettings';
 import { composeSystemPrompt, defaultPrompt } from './ai/prompts';
 
 const MODULES: { key: AiModuleKey; label: string }[] = [
@@ -175,12 +176,10 @@ export function AiPage() {
   const configs = useAiStore((s) => s.configs);
   const rolePrompts = useAiStore((s) => s.rolePrompts);
   const setEnabled = useAiStore((s) => s.setEnabled);
-  const setProvider = useAiStore((s) => s.setProvider);
-  const setThinking = useAiStore((s) => s.setThinking);
-  const updateConfig = useAiStore((s) => s.updateConfig);
   const setPrompt = useAiStore((s) => s.setPrompt);
   const clearPrompt = useAiStore((s) => s.clearPrompt);
 
+  const [tab, setTab] = useState<'generate' | 'settings'>('generate');
   const [module, setModule] = useState<AiModuleKey>('todos');
   /** 当前角色 + 模块的临时编辑稿；key 不匹配时回退到已保存的提示词 */
   const [promptEdit, setPromptEdit] = useState<{ key: string; text: string } | null>(null);
@@ -215,21 +214,6 @@ export function AiPage() {
       system,
       messages: [{ role: 'user', content: user }],
     });
-  };
-
-  const testConnection = async () => {
-    setBusy('test');
-    try {
-      await call('你是连接测试助手，只回复四个字：连接成功。', '请回复：连接成功');
-      toast('连接成功', { tone: 'ok' });
-    } catch (error) {
-      toast('连接失败', {
-        tone: 'danger',
-        desc: error instanceof ServerError ? error.message : (error as Error).message,
-      });
-    } finally {
-      setBusy(null);
-    }
   };
 
   const run = async () => {
@@ -374,93 +358,25 @@ export function AiPage() {
           </Button>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-          <Card>
-            <div className="flex items-center gap-2">
-              <KeyRound size={16} className="text-accent" />
-              <h2 className="text-headline text-ink">模型接入</h2>
-            </div>
+        <div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Segmented<'generate' | 'settings'>
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'generate', label: '按模块生成' },
+                { value: 'settings', label: '模型设置' },
+              ]}
+            />
+            <span className="text-tiny text-faint">
+              当前模型：{def.name} · {config.model || '未选择'}
+            </span>
+          </div>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {AI_PROVIDERS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setProvider(item.id)}
-                  className={`rounded-pill border px-2.5 py-1 text-tiny transition-colors ${
-                    provider === item.id
-                      ? 'border-transparent bg-accent text-white'
-                      : 'border-line text-muted hover:text-ink'
-                  }`}
-                >
-                  {item.name}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4 grid gap-3">
-              <label className="block">
-                <span className="mb-1 block text-footnote text-muted">模型</span>
-                <input
-                  value={config.model}
-                  onChange={(event) => updateConfig(provider, { model: event.target.value })}
-                  list={`models-${provider}`}
-                  placeholder="填写模型名称"
-                  className="h-[42px] w-full rounded-field border border-line bg-surface2 px-3 text-subhead text-ink outline-none focus:border-accent focus:bg-surface"
-                />
-                <datalist id={`models-${provider}`}>
-                  {def.models.map((model) => (
-                    <option key={model} value={model} />
-                  ))}
-                </datalist>
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block text-footnote text-muted">API Key</span>
-                <input
-                  type="password"
-                  value={config.apiKey}
-                  onChange={(event) => updateConfig(provider, { apiKey: event.target.value })}
-                  placeholder="仅保存在本机，不写入班级数据"
-                  className="h-[42px] w-full rounded-field border border-line bg-surface2 px-3 text-subhead text-ink outline-none focus:border-accent focus:bg-surface"
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block text-footnote text-muted">接口地址</span>
-                <input
-                  value={config.baseUrl}
-                  onChange={(event) => updateConfig(provider, { baseUrl: event.target.value })}
-                  className="h-[42px] w-full rounded-field border border-line bg-surface2 px-3 font-mono text-tiny text-ink outline-none focus:border-accent focus:bg-surface"
-                />
-              </label>
-
-              <div>
-                <span className="mb-1.5 block text-footnote text-muted">思考强度</span>
-                <Segmented<AiThinking>
-                  value={thinking}
-                  onChange={setThinking}
-                  options={[
-                    { value: 'off', label: '关闭' },
-                    { value: 'low', label: '低' },
-                    { value: 'medium', label: '中' },
-                    { value: 'high', label: '高' },
-                  ]}
-                />
-              </div>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy !== null || !config.apiKey || !config.model}
-                onClick={testConnection}
-              >
-                {busy === 'test' ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                测试连接
-              </Button>
-            </div>
-          </Card>
-
+          {tab === 'settings' ? (
+            <ModelSettings />
+          ) : (
+            <div className="grid gap-4">
           <Card>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -564,6 +480,8 @@ export function AiPage() {
               </div>
             )}
           </Card>
+            </div>
+          )}
         </div>
       )}
     </div>

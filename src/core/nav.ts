@@ -51,14 +51,6 @@ export const NAV_GROUPS: NavGroup[] = [
         desc: '今日概览、待我处理、班级时间线',
       },
       {
-        module: 'ai',
-        label: 'AI 助手',
-        path: '/ai',
-        icon: Sparkles,
-        part: 5,
-        desc: '接入云端模型，按模块生成行动建议',
-      },
-      {
         module: 'todos',
         label: '待办清单',
         path: '/todos',
@@ -213,6 +205,14 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Palette,
         part: 5,
         desc: '11 套配色、日夜模式、自定义背景与模糊',
+      },
+      {
+        module: 'ai',
+        label: 'AI 助手',
+        path: '/ai',
+        icon: Sparkles,
+        part: 5,
+        desc: '模型设置与按模块生成，密钥只存本机',
       },
       {
         module: 'audit',

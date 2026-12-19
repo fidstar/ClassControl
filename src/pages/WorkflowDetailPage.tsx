@@ -1,13 +1,4 @@
-import {
-  ArrowLeft,
-  CalendarClock,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  GripVertical,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { ArrowLeft, CalendarClock, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Chip } from '@/components/ui/primitives';
@@ -19,14 +10,8 @@ import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import type { RoleId } from '@/types';
 import { defaultDueDates } from './workflow/presets';
-import {
-  daysUntil,
-  isOverdue,
-  moveNode,
-  NODE_STATUS_LABEL,
-  WORKFLOW_STATUS_LABEL,
-  WORKFLOW_STATUS_TONE,
-} from './workflow/meta';
+import { daysUntil, isOverdue, moveNode, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
+import { NodeCanvas } from './workflow/NodeCanvas';
 
 export function WorkflowDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,7 +27,6 @@ export function WorkflowDetailPage() {
 
   const canBuild = currentRole === 'monitor' || currentRole === 'secretary';
   const [titleDraft, setTitleDraft] = useState(run?.title ?? '');
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
@@ -78,6 +62,9 @@ export function WorkflowDetailPage() {
     );
   }
 
+  const activeNodeId = run.nodes.find((node) => node.status !== 'done')?.id;
+  const nearestDays = daysUntil(summary?.nearest);
+
   const commitTitle = () => {
     const next = titleDraft.trim();
     if (!canBuild || !next || next === run.title) {
@@ -87,15 +74,24 @@ export function WorkflowDetailPage() {
     renameWorkflow(run.id, next);
   };
 
-  const patchNode = (index: number, patch: Partial<WorkflowNodeRun>) => {
+  const patchNode = (nodeId: string, patch: Partial<WorkflowNodeRun>) => {
     if (!canBuild) return;
     setWorkflowNodes(
       run.id,
-      run.nodes.map((node, i) => (i === index ? { ...node, ...patch } : node)),
+      run.nodes.map((node) => (node.id === nodeId ? { ...node, ...patch } : node)),
     );
   };
 
-  const move = (from: number, to: number) => {
+  /** 拖拽结束才写回坐标，避免每帧都触发同步 */
+  const movePosition = (nodeId: string, x: number, y: number) => {
+    if (!canBuild) return;
+    setWorkflowNodes(
+      run.id,
+      run.nodes.map((node) => (node.id === nodeId ? { ...node, x, y } : node)),
+    );
+  };
+
+  const moveOrder = (from: number, to: number) => {
     if (!canBuild) return;
     const next = moveNode(run.nodes, from, to);
     if (next !== run.nodes) setWorkflowNodes(run.id, next);
@@ -117,7 +113,7 @@ export function WorkflowDetailPage() {
     ]);
   };
 
-  const deleteNode = (index: number) => {
+  const deleteNode = (nodeId: string) => {
     if (!canBuild) return;
     if (run.nodes.length <= 2) {
       toast('至少保留 2 个节点', { tone: 'warn' });
@@ -125,12 +121,17 @@ export function WorkflowDetailPage() {
     }
     setWorkflowNodes(
       run.id,
-      run.nodes.filter((_, i) => i !== index),
+      run.nodes.filter((node) => node.id !== nodeId),
     );
   };
 
-  const nearestDays = daysUntil(summary?.nearest);
-  const activeNodeId = run.nodes.find((node) => node.status !== 'done')?.id;
+  const autoLayout = () => {
+    if (!canBuild) return;
+    setWorkflowNodes(
+      run.id,
+      run.nodes.map((node) => ({ ...node, x: undefined, y: undefined })),
+    );
+  };
 
   return (
     <div className="animate-rise">
@@ -178,158 +179,31 @@ export function WorkflowDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Card padded={false} className="p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-headline text-ink">节点（{run.nodes.length}）</h2>
-            {canBuild && <span className="text-tiny text-faint">拖动左侧手柄排序</span>}
+            <h2 className="text-headline text-ink">节点图（{run.nodes.length}）</h2>
+            {canBuild && <span className="text-tiny text-faint">拖动节点标题可自由摆放</span>}
           </div>
 
-          <div className="grid gap-2">
-            {run.nodes.map((node, index) => {
-              const overdue = isOverdue(node.dueAt, node.status);
-              // 只有运行中的流程、且轮到当前节点时，负责岗位或班长才能标记完成
-              const canComplete =
-                run.status === 'running' &&
-                node.id === activeNodeId &&
-                (node.ownerRole === currentRole || currentRole === 'monitor');
-              return (
-                <div
-                  key={node.id}
-                  onDragOver={(event) => {
-                    if (!canBuild || dragIndex === null || dragIndex === index) return;
-                    event.preventDefault();
-                    move(dragIndex, index);
-                    setDragIndex(index);
-                  }}
-                  onDrop={(event) => event.preventDefault()}
-                  className={`rounded-panel border bg-surface2 p-3 transition-shadow ${
-                    dragIndex === index ? 'border-accent shadow-md' : 'border-line'
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    <button
-                      type="button"
-                      draggable={canBuild}
-                      onDragStart={() => setDragIndex(index)}
-                      onDragEnd={() => setDragIndex(null)}
-                      aria-label={`拖动节点 ${index + 1}`}
-                      className={`mt-1.5 shrink-0 text-faint ${canBuild ? 'cursor-grab active:cursor-grabbing' : 'cursor-not-allowed opacity-40'}`}
-                    >
-                      <GripVertical size={16} />
-                    </button>
-                    <span
-                      className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-semibold ${
-                        node.status === 'done'
-                          ? 'bg-[rgba(52,199,89,0.16)] text-ok'
-                          : node.status === 'doing'
-                            ? 'bg-accent text-white'
-                            : 'bg-[rgba(120,120,128,0.16)] text-muted'
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      {canBuild ? (
-                        <input
-                          value={node.title}
-                          onChange={(event) => patchNode(index, { title: event.target.value.slice(0, 40) })}
-                          aria-label={`节点 ${index + 1} 名称`}
-                          className="h-9 w-full rounded-field border border-line bg-surface px-2.5 text-subhead text-ink outline-none focus:border-accent"
-                        />
-                      ) : (
-                        <p className="py-1 text-subhead text-ink">{node.title}</p>
-                      )}
-
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        <select
-                          value={node.ownerRole}
-                          onChange={(event) => patchNode(index, { ownerRole: event.target.value as RoleId })}
-                          disabled={!canBuild}
-                          aria-label={`节点 ${index + 1} 负责班委`}
-                          className="h-9 w-full rounded-field border border-line bg-surface px-2 text-footnote text-ink outline-none focus:border-accent disabled:opacity-60"
-                        >
-                          {roleOptions.map((role) => (
-                            <option key={role} value={role}>
-                              {roleName(role)}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="date"
-                          value={node.dueAt ?? ''}
-                          onChange={(event) => patchNode(index, { dueAt: event.target.value || undefined })}
-                          disabled={!canBuild}
-                          aria-label={`节点 ${index + 1} 截止时间`}
-                          className={`h-9 w-full rounded-field border bg-surface px-2 text-footnote outline-none focus:border-accent disabled:opacity-60 ${
-                            overdue ? 'border-danger text-danger' : 'border-line text-ink'
-                          }`}
-                        />
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Chip tone={node.status === 'done' ? 'ok' : node.status === 'doing' ? 'accent' : 'muted'}>
-                          {NODE_STATUS_LABEL[node.status]}
-                        </Chip>
-                        {overdue && <Chip tone="danger">逾期</Chip>}
-                        {node.dueAt && !overdue && (
-                          <span className="text-tiny text-faint">距截止 {daysUntil(node.dueAt)} 天</span>
-                        )}
-                        {canComplete && (
-                          <Button
-                            size="sm"
-                            variant="quiet"
-                            className="ml-auto"
-                            onClick={() => {
-                              completeNode(run.id, node.id);
-                              toast(`已完成「${node.title}」`, { tone: 'ok' });
-                            }}
-                          >
-                            <Check size={13} /> 标记完成
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {canBuild && (
-                      <div className="flex shrink-0 flex-col gap-1">
-                        <button
-                          type="button"
-                          aria-label="上移"
-                          disabled={index === 0}
-                          onClick={() => move(index, index - 1)}
-                          className="icon-btn h-7 w-7 border-transparent text-faint hover:text-ink disabled:opacity-30"
-                        >
-                          <ChevronUp size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="下移"
-                          disabled={index === run.nodes.length - 1}
-                          onClick={() => move(index, index + 1)}
-                          className="icon-btn h-7 w-7 border-transparent text-faint hover:text-ink disabled:opacity-30"
-                        >
-                          <ChevronDown size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="删除节点"
-                          onClick={() => deleteNode(index)}
-                          className="icon-btn h-7 w-7 border-transparent text-faint hover:text-danger"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {canBuild && (
-            <Button size="sm" variant="ghost" className="mt-3 w-full justify-center" onClick={appendNode}>
-              <Plus size={14} /> 添加节点
-            </Button>
-          )}
+          <NodeCanvas
+            nodes={run.nodes}
+            roleOptions={roleOptions}
+            canBuild={canBuild}
+            activeNodeId={activeNodeId}
+            canCompleteNode={(node) =>
+              run.status === 'running' &&
+              node.id === activeNodeId &&
+              (node.ownerRole === currentRole || currentRole === 'monitor')
+            }
+            onPatch={patchNode}
+            onMovePosition={movePosition}
+            onMoveOrder={moveOrder}
+            onAppend={appendNode}
+            onDelete={deleteNode}
+            onComplete={(node) => {
+              completeNode(run.id, node.id);
+              toast(`已完成「${node.title}」`, { tone: 'ok' });
+            }}
+            onAutoLayout={autoLayout}
+          />
         </Card>
 
         <div className="grid content-start gap-4">
@@ -352,7 +226,7 @@ export function WorkflowDetailPage() {
               </div>
               <div className="flex items-center justify-between">
                 <dt className="text-muted">最近截止</dt>
-                <dd className={overdueTone(summary?.nearest) ? 'text-danger' : 'text-ink'}>
+                <dd className={isOverdue(summary?.nearest, 'doing') ? 'text-danger' : 'text-ink'}>
                   {summary?.nearest ?? '未设置'}
                   {nearestDays !== null && nearestDays < 0 ? `（逾期 ${-nearestDays} 天）` : ''}
                 </dd>
@@ -360,15 +234,15 @@ export function WorkflowDetailPage() {
             </dl>
             <p className="mt-3 flex items-start gap-1.5 text-tiny leading-relaxed text-faint">
               <CalendarClock size={13} className="mt-0.5 shrink-0" />
-              完成当前节点后，下一个未开始节点会自动进入进行中。
+              连线表示执行顺序；完成当前节点后，下一个未开始节点会自动进入进行中。
             </p>
           </Card>
 
           <Card>
             <h2 className="text-headline text-ink">谁能改这个流程</h2>
             <p className="mt-2 text-footnote leading-relaxed text-muted">
-              班长与团支书可调整节点顺序、负责人与截止时间；团支书发起的流程仍需班长审核后运行。
-              其他班委可查看流程，轮到当前节点时由负责岗位（或班长）标记完成。
+              班长与团支书可拖动节点、调整顺序、负责人与截止时间；团支书发起的流程仍需班长审核后运行。
+              其他班委可查看节点图，轮到当前节点时由负责岗位（或班长）标记完成。
             </p>
           </Card>
         </div>
@@ -403,8 +277,4 @@ export function WorkflowDetailPage() {
       </Modal>
     </div>
   );
-}
-
-function overdueTone(dueAt: string | undefined): boolean {
-  return Boolean(dueAt) && isOverdue(dueAt, 'doing');
 }
