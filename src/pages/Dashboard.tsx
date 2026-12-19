@@ -88,9 +88,9 @@ export function Dashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats ? (
           <>
-            <StatBlock label="待我处理" value={stats.pending} unit="项" hint="含审批与待验收" />
-            <StatBlock label="已逾期" value={stats.overdue} unit="项" tone="danger" hint="逾期 2 天自动升级" />
-            <StatBlock label="班级待办" value={stats.totalTodos} unit="项" hint="全班进行中" />
+            <StatBlock label="待我处理" value={metrics.myTodoCount} unit="项" hint="指派或共享给我" />
+            <StatBlock label="已逾期" value={metrics.taskOverdue} unit="项" tone="danger" hint="逾期 2 天自动升级" />
+            <StatBlock label="班级待办" value={metrics.openTodoCount} unit="项" hint="全班未完成" />
             <StatBlock label="班级人数" value={stats.studentCount} unit="人" hint="化名种子数据" />
           </>
         ) : (
