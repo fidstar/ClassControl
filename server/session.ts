@@ -59,3 +59,9 @@ export async function verifySession(token: string, secret: string): Promise<Sess
 export function sessionExpiry(): number {
   return Date.now() + SESSION_TTL;
 }
+
+/** 岗位口令指纹：口令被重置后，旧会话的指纹对不上，会话自动失效 */
+export async function codeFingerprint(classId: string, roleId: string, code: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`${classId}:${roleId}:${code}`));
+  return base64Url(new Uint8Array(digest).slice(0, 12));
+}

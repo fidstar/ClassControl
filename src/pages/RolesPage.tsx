@@ -5,7 +5,7 @@ import { Button, Card, Chip, PageHeader, Switch } from '@/components/ui/primitiv
 import { Modal } from '@/components/ui/Modal';
 import { ServerError } from '@/api/server';
 import { ALL_NAV_ITEMS } from '@/core/nav';
-import { ROLE_MAP, ROLES, roleName } from '@/core/roles';
+import { ROLES, roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useTaskStore } from '@/pages/tasks/store';

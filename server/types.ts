@@ -29,6 +29,8 @@ export interface SessionPayload {
   classId: string;
   roleId: string;
   exp: number;
+  /** 签发时该岗位口令的指纹：口令被重置后旧会话自然失效 */
+  sig?: string;
 }
 
 export interface Registry {

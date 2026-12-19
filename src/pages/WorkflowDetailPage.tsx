@@ -22,6 +22,7 @@ import { defaultDueDates } from './workflow/presets';
 import {
   daysUntil,
   isOverdue,
+  moveNode,
   NODE_STATUS_LABEL,
   WORKFLOW_STATUS_LABEL,
   WORKFLOW_STATUS_TONE,
@@ -95,11 +96,9 @@ export function WorkflowDetailPage() {
   };
 
   const move = (from: number, to: number) => {
-    if (!canBuild || to < 0 || to >= run.nodes.length || from === to) return;
-    const next = run.nodes.slice();
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    setWorkflowNodes(run.id, next);
+    if (!canBuild) return;
+    const next = moveNode(run.nodes, from, to);
+    if (next !== run.nodes) setWorkflowNodes(run.id, next);
   };
 
   const appendNode = () => {

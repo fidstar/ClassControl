@@ -2,9 +2,11 @@ import { serverApi, ServerError } from '@/api/server';
 import { useAnnouncementStore } from '@/pages/announcements/store';
 import { useGradesStore } from '@/pages/grades/store';
 import { useTaskStore } from '@/pages/tasks/store';
+import { useAiStore } from '@/store/aiStore';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useSessionStore } from '@/store/sessionStore';
+import { changedPaths, mergeSnapshot, SYNC_PATHS } from '@/store/syncMerge';
 
 /**
  * 班级数据同步层。
@@ -33,6 +35,8 @@ interface Snapshot {
   announcements: ReturnType<typeof useAnnouncementStore.getState>['items'];
   tasks: ReturnType<typeof useTaskStore.getState>['items'];
   grades: ReturnType<typeof useGradesStore.getState>['exams'];
+  /** 各岗位的 AI 风格提示词（随班级共享，API Key 仍只存本机） */
+  aiPrompts?: ReturnType<typeof useAiStore.getState>['rolePrompts'];
 }
 
 let applying = false;
@@ -42,6 +46,8 @@ let poller: number | undefined;
 let started = false;
 let lastRevision = 0;
 let lastPushed = '';
+/** 最近一次与服务端对齐的快照，用来算出「这次改动了哪些模块」 */
+let lastPushedData: unknown = null;
 /** 首次拉取完成前禁止回写，避免用空快照覆盖云端数据 */
 let bootstrapDone = false;
 
@@ -67,6 +73,7 @@ export function buildSnapshot(): Snapshot {
     announcements: useAnnouncementStore.getState().items,
     tasks: useTaskStore.getState().items,
     grades: useGradesStore.getState().exams,
+    aiPrompts: useAiStore.getState().rolePrompts,
   };
 }
 
@@ -109,7 +116,11 @@ function applySnapshot(raw: unknown): void {
     if (Array.isArray(snapshot.grades)) {
       useGradesStore.setState({ exams: snapshot.grades });
     }
+    if (snapshot.aiPrompts && typeof snapshot.aiPrompts === 'object') {
+      useAiStore.setState({ rolePrompts: snapshot.aiPrompts });
+    }
     lastPushed = JSON.stringify(snapshot);
+    lastPushedData = snapshot;
   } finally {
     applying = false;
   }
@@ -134,12 +145,35 @@ async function pushNow(): Promise<void> {
     pendingPush = false;
     return;
   }
+  const changed = changedPaths(lastPushedData, snapshot);
   try {
-    const result = await serverApi.putState(token, lastRevision, snapshot);
+    const result = await serverApi.putState(token, lastRevision, snapshot, changed.length ? changed : [...SYNC_PATHS]);
     lastRevision = result.revision;
     lastPushed = serialized;
+    lastPushedData = snapshot;
     pendingPush = false;
   } catch (error) {
+    if (error instanceof ServerError && error.code === 'CONFLICT') {
+      // 对方刚写过：以云端为底，把自己的改动贴上去后重试一次
+      const payload = (error.payload ?? {}) as { revision?: number; data?: unknown };
+      const merged = mergeSnapshot(payload.data ?? null, snapshot, changed.length ? changed : [...SYNC_PATHS]);
+      try {
+        const retry = await serverApi.putState(
+          token,
+          Number(payload.revision ?? 0),
+          merged,
+          changed.length ? changed : [...SYNC_PATHS],
+        );
+        lastRevision = retry.revision;
+        lastPushed = JSON.stringify(merged);
+        lastPushedData = merged;
+        pendingPush = false;
+        return;
+      } catch (retryError) {
+        console.warn('[sync] 合并重试失败', (retryError as Error).message);
+        return;
+      }
+    }
     // 同步失败不阻塞操作，下一次变更或轮询会重试
     console.warn('[sync] 写入失败', (error as Error).message);
   }
@@ -179,6 +213,7 @@ export async function pullNow(force = false): Promise<void> {
         }
       }
       lastRevision = remote.revision;
+      lastPushedData = null;
       bootstrapDone = true;
       return;
     }
@@ -222,6 +257,7 @@ export function clearLocalData(): void {
     useGradesStore.setState({ exams: [] });
     lastRevision = 0;
     lastPushed = '';
+    lastPushedData = null;
     bootstrapDone = false;
   } finally {
     applying = false;
@@ -247,6 +283,8 @@ export function startSync(): void {
     useAnnouncementStore.subscribe(() => schedulePush()),
     useTaskStore.subscribe(() => schedulePush()),
     useGradesStore.subscribe(() => schedulePush()),
+    // 只有角色提示词会进入快照，API Key 仍留在本机
+    useAiStore.subscribe(() => schedulePush()),
   );
 
   document.addEventListener('visibilitychange', onVisible);

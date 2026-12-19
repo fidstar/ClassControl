@@ -51,7 +51,7 @@ function defaultConfigs(): Record<string, ProviderConfig> {
 
 export const useAiStore = create<AiState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       enabled: false,
       provider: AI_PROVIDERS[0].id,
       thinking: 'medium',

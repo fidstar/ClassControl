@@ -6,9 +6,7 @@ import { canEdit } from '@/core/permissions';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
-import { roleName } from '@/core/roles';
 import { HYGIENE_PASS_LINE } from '@/core/constants';
-import type { Student } from '@/types';
 
 const SERIES_COLORS = [
   'var(--chart-1)',

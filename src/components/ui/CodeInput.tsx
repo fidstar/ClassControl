@@ -94,7 +94,7 @@ export function CodeInput({
     window.setTimeout(() => focusAt(Math.min(9, text.length)), 0);
   };
 
-  const boxClass = (index: number) =>
+  const boxClass = () =>
     clsx(
       'h-[46px] w-full min-w-0 max-w-[42px] justify-self-center rounded-[10px] border text-center text-[17px] font-semibold uppercase tabular-nums transition-all duration-200 ease-apple',
       'bg-surface text-ink caret-accent outline-none sm:h-[52px] sm:max-w-[44px] sm:text-[20px]',
@@ -132,7 +132,7 @@ export function CodeInput({
             autoComplete="off"
             spellCheck={false}
             aria-label={`第 ${index + 1} 位`}
-            className={boxClass(index)}
+            className={boxClass()}
             maxLength={1}
           />
         </Fragment>

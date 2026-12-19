@@ -289,7 +289,6 @@ function darkTokens(spec: ThemeSpec): ThemeTokens {
   if (spec.id === 'default') {
     const bg = '#16130F';
     const surface = '#221E19';
-    const border = '#322C25';
     return {
       bg,
       surface,
@@ -317,8 +316,6 @@ function darkTokens(spec: ThemeSpec): ThemeTokens {
 
   const bg = withLightness(deep, 0.075);
   const surface = withSaturation(withLightness(deep, 0.115), 0.14);
-  const border = withSaturation(withLightness(deep, 0.2), 0.12);
-  const accent = withSaturation(withLightness(deep, 0.35), 0.55);
   const accentDeep = withSaturation(withLightness(deep, 0.68), 0.62);
   const muted = withSaturation(withLightness(deep, 0.62), 0.1);
   return {
