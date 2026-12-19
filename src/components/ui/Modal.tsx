@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export function Modal({
   open,
@@ -59,7 +60,8 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  // 挂到 body：避免父级 transform / backdrop-filter 形成包含块，导致遮罩只盖住局部
+  return createPortal(
     <div
       className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-5 backdrop-blur-[2px]"
       onClick={onClose}
@@ -96,6 +98,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
