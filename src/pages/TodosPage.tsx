@@ -127,8 +127,8 @@ export function TodosPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
-        <Card>
+      <div className="grid items-stretch gap-4 lg:grid-cols-[1.15fr_1fr]">
+        <Card className="flex h-full flex-col">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CalendarDays size={17} className="text-accent" />
@@ -201,7 +201,7 @@ export function TodosPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="flex h-full min-h-0 flex-col">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h2 className="text-headline text-ink">{selected}</h2>
@@ -211,7 +211,7 @@ export function TodosPage() {
           </div>
 
           {dayTodos.length === 0 ? (
-            <div className="rounded-panel bg-surface2 px-4 py-8 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center rounded-panel bg-surface2 px-4 py-8 text-center">
               <p className="text-subhead text-muted">这一天还没有安排</p>
               <Button
                 size="sm"
@@ -226,7 +226,8 @@ export function TodosPage() {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-2">
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              <div className="grid gap-2">
               {dayTodos.map((todo) => {
                 const sharedToMe = todo.sharedWith.includes(currentRole) && todo.ownerName !== myName;
                 return (
@@ -236,7 +237,23 @@ export function TodosPage() {
                   >
                     <button
                       type="button"
-                      onClick={() => toggleTodo(todo.id)}
+                      onClick={() => {
+                        const willDone = !todo.done;
+                        toggleTodo(todo.id);
+                        // 共享给别人后，别人标记完成要通知发起人
+                        if (willDone && sharedToMe) {
+                          addTodo({
+                            title: `共享待办已完成：${todo.title}`,
+                            note: `${myName} 已标记完成`,
+                            date: today(),
+                            ownerName: todo.ownerName,
+                            sharedWith: [],
+                            done: false,
+                            kind: 'manual',
+                          });
+                          toast('已通知发起人', { tone: 'ok' });
+                        }
+                      }}
                       aria-label={todo.done ? '标记未完成' : '标记完成'}
                       className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors ${
                         todo.done
@@ -288,6 +305,7 @@ export function TodosPage() {
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </Card>

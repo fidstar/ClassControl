@@ -1,44 +1,18 @@
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  ClipboardList,
-  Clock,
-  Plus,
-  ShieldAlert,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, ClipboardList, Clock, Plus, ShieldAlert, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
-import { Select } from '@/components/ui/Select';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
-import type { RoleId } from '@/types';
 import { defaultDueDates, WORKFLOW_PRESETS } from './workflow/presets';
 import { isOverdue, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
 
 type CreateMode = 'preset' | 'custom';
-
-interface DraftNode {
-  key: string;
-  title: string;
-  ownerRole: RoleId;
-  dueAt: string;
-}
-
-const newDraft = (ownerRole: RoleId, dueAt: string): DraftNode => ({
-  key: `draft-${Math.random().toString(36).slice(2, 8)}`,
-  title: '',
-  ownerRole,
-  dueAt,
-});
 
 /** 流程已运行天数（节点没有独立时间戳，统一按创建时间估算） */
 function elapsedDays(iso: string): number {
@@ -51,7 +25,6 @@ export function WorkflowPage() {
   const navigate = useNavigate();
   const currentRole = useAppStore((s) => s.currentRole);
   const autoApprove = useAppStore((s) => s.workflowAutoApprove);
-  const enabledRoles = useAppStore((s) => s.enabledRoles);
   const pushAudit = useAppStore((s) => s.pushAudit);
   const workflows = useDataStore((s) => s.workflows);
   const addWorkflow = useDataStore((s) => s.addWorkflow);
@@ -64,30 +37,16 @@ export function WorkflowPage() {
   const [mode, setMode] = useState<CreateMode>('preset');
   const [presetId, setPresetId] = useState(WORKFLOW_PRESETS[0].id);
   const [title, setTitle] = useState('');
-  const [drafts, setDrafts] = useState<DraftNode[]>(() => {
-    const dates = defaultDueDates(3);
-    return [newDraft('monitor', dates[0]), newDraft('secretary', dates[1]), newDraft('monitor', dates[2])];
-  });
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
-
-  const roleOptions = useMemo<RoleId[]>(() => {
-    const list: RoleId[] = ['monitor', ...enabledRoles.filter((role) => role !== 'monitor')];
-    return Array.from(new Set(list));
-  }, [enabledRoles]);
 
   const pending = useMemo(() => workflows.filter((run) => run.status === 'pending_review'), [workflows]);
 
   const preset = WORKFLOW_PRESETS.find((item) => item.id === presetId) ?? WORKFLOW_PRESETS[0];
-  const validDrafts = drafts
-    .map((draft) => ({ ...draft, title: draft.title.trim() }))
-    .filter((draft) => draft.title);
 
   const resetCreate = () => {
     setOpen(false);
     setTitle('');
-    const dates = defaultDueDates(3);
-    setDrafts([newDraft('monitor', dates[0]), newDraft('secretary', dates[1]), newDraft('monitor', dates[2])]);
   };
 
   const create = () => {
@@ -104,14 +63,18 @@ export function WorkflowPage() {
               dueAt: dates[index],
             }));
           })()
-        : validDrafts.map((node, index) => ({
-            id: `n${index + 1}`,
-            title: node.title.slice(0, 40),
-            ownerRole: node.ownerRole,
-            status: index === 0 ? ('doing' as const) : ('pending' as const),
-            days: 0,
-            dueAt: node.dueAt || undefined,
-          }));
+        : (() => {
+            // 自定义流程先建两个空节点，创建后直接进入节点配置页细化
+            const dates = defaultDueDates(2);
+            return [0, 1].map((index) => ({
+              id: `n${index + 1}`,
+              title: `节点 ${index + 1}`,
+              ownerRole: currentRole,
+              status: index === 0 ? ('doing' as const) : ('pending' as const),
+              days: 0,
+              dueAt: dates[index],
+            }));
+          })();
     if (nodes.length < 2) return;
 
     const name =
@@ -120,7 +83,7 @@ export function WorkflowPage() {
     const status: 'running' | 'pending_review' =
       currentRole === 'monitor' || (currentRole === 'secretary' && autoApprove) ? 'running' : 'pending_review';
 
-    addWorkflow({
+    const newId = addWorkflow({
       title: name,
       template: mode === 'preset' ? preset.name : '自定义',
       createdBy: currentRole,
@@ -138,8 +101,14 @@ export function WorkflowPage() {
     resetCreate();
     toast(status === 'running' ? '流程已启动' : '已提交班长审核', {
       tone: status === 'running' ? 'ok' : 'warn',
-      desc: status === 'pending_review' ? '团支书发起的流程需班长审核通过后才会运行' : undefined,
+      desc:
+        mode === 'custom'
+          ? '已进入节点配置页，可拖动节点、设置负责人与截止时间'
+          : status === 'pending_review'
+            ? '团支书发起的流程需班长审核通过后才会运行'
+            : undefined,
     });
+    if (mode === 'custom') navigate(`/workflow/${newId}`);
   };
 
   return (
@@ -335,7 +304,7 @@ export function WorkflowPage() {
             <Button variant="ghost" size="sm" onClick={resetCreate}>
               取消
             </Button>
-            <Button size="sm" onClick={create} disabled={mode === 'custom' && validDrafts.length < 2}>
+            <Button size="sm" onClick={create}>
               创建流程
             </Button>
           </>
@@ -389,77 +358,11 @@ export function WorkflowPage() {
               ))}
             </div>
           ) : (
-            <div className="grid gap-2">
-              {drafts.map((draft, index) => (
-                <div key={draft.key} className="rounded-panel border border-line bg-surface2 p-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accentSoft text-[11px] font-semibold text-accent">
-                      {index + 1}
-                    </span>
-                    <input
-                      value={draft.title}
-                      onChange={(event) =>
-                        setDrafts((list) =>
-                          list.map((item) =>
-                            item.key === draft.key ? { ...item, title: event.target.value } : item,
-                          ),
-                        )
-                      }
-                      placeholder="节点名称，例如：收集报名表"
-                      maxLength={40}
-                      className="h-9 min-w-0 flex-1 rounded-field border border-line bg-surface px-2.5 text-subhead text-ink outline-none focus:border-accent"
-                    />
-                    {drafts.length > 2 && (
-                      <button
-                        type="button"
-                        aria-label="删除节点"
-                        onClick={() => setDrafts((list) => list.filter((item) => item.key !== draft.key))}
-                        className="icon-btn border-transparent text-faint hover:text-danger"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <Select
-                      value={draft.ownerRole}
-                      options={roleOptions.map((role) => ({ value: role, label: roleName(role) }))}
-                      onChange={(role) =>
-                        setDrafts((list) =>
-                          list.map((item) => (item.key === draft.key ? { ...item, ownerRole: role } : item)),
-                        )
-                      }
-                      size="sm"
-                      ariaLabel="负责班委"
-                    />
-                    <input
-                      type="date"
-                      value={draft.dueAt}
-                      onChange={(event) =>
-                        setDrafts((list) =>
-                          list.map((item) =>
-                            item.key === draft.key ? { ...item, dueAt: event.target.value } : item,
-                          ),
-                        )
-                      }
-                      aria-label="截止时间"
-                      className="h-9 w-full rounded-field border border-line bg-surface px-2 text-footnote text-ink outline-none focus:border-accent"
-                    />
-                  </div>
-                </div>
-              ))}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const dates = defaultDueDates(drafts.length + 1);
-                  setDrafts((list) => [...list, newDraft(currentRole, dates[dates.length - 1])]);
-                }}
-                className="justify-center"
-              >
-                <Plus size={14} /> 添加节点
-              </Button>
-              <p className="text-tiny text-faint">至少 2 个节点才能串联成流程，创建后仍可在设置页拖拽调整顺序。</p>
+            <div className="rounded-panel border border-dashed border-line bg-surface2 px-3 py-4">
+              <p className="text-subhead text-ink">创建后直接进入节点配置页</p>
+              <p className="mt-1 text-tiny leading-relaxed text-muted">
+                系统会先建好 2 个节点，进入后用蓝图式画布拖动节点、设置负责人与截止时间，也可以继续添加节点。
+              </p>
             </div>
           )}
         </div>

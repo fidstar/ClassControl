@@ -86,8 +86,8 @@ export function ProfilesPage() {
         actions={<Chip tone="muted">{roleName(currentRole)}</Chip>}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card padded={false} className="overflow-hidden">
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_1fr]">
+        <Card padded={false} className="overflow-hidden lg:sticky lg:top-[68px]">
           <div className="border-b border-line p-3">
             <div className="flex items-center gap-2 rounded-field border border-line bg-surface2 px-2.5">
               <Search size={14} className="text-faint" />
@@ -99,7 +99,7 @@ export function ProfilesPage() {
               />
             </div>
           </div>
-          <div className="max-h-[560px] overflow-y-auto">
+          <div className="max-h-[calc(100vh-260px)] overflow-y-auto">
             {filtered.map((item) => (
               <button
                 key={item.id}
@@ -128,7 +128,7 @@ export function ProfilesPage() {
         </Card>
 
         {student ? (
-          <div className="grid gap-3">
+          <div className="grid gap-3 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pr-1">
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>

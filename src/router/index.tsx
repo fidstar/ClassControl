@@ -7,9 +7,12 @@ import { Skeleton } from '@/components/ui/primitives';
 import { NAV_GROUPS } from '@/core/nav';
 import { ServerError } from '@/api/server';
 import { clearLocalData, startSync } from '@/store/sync';
+import { useAppStore } from '@/store/appStore';
+import { useDataStore } from '@/store/dataStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { ModulePlaceholder } from '@/pages/ModulePlaceholder';
 import { NotFound } from '@/pages/Forbidden';
+import { SetupPage } from '@/pages/SetupPage';
 import { ModuleGate } from './ModuleGate';
 
 /* 页面级代码分割：首屏只加载工作台，其余路由按需拉取 */
@@ -20,9 +23,6 @@ const StudentsPage = lazy(() =>
 );
 const ProfilesPage = lazy(() =>
   import('@/pages/ProfilesPage').then((m) => ({ default: m.ProfilesPage })),
-);
-const RollcallPage = lazy(() =>
-  import('@/pages/RollcallPage').then((m) => ({ default: m.RollcallPage })),
 );
 const WorkflowPage = lazy(() =>
   import('@/pages/WorkflowPage').then((m) => ({ default: m.WorkflowPage })),
@@ -59,7 +59,6 @@ const PAGES: Partial<Record<string, ComponentType>> = {
   todos: TodosPage,
   students: StudentsPage,
   profiles: ProfilesPage,
-  rollcall: RollcallPage,
   workflow: WorkflowPage,
   dorm: DormPage,
   tickets: TicketsPage,
@@ -96,13 +95,28 @@ function RouteFallback() {
   );
 }
 
-/** 未登录去登录页；未配置存储先去 Gitee 配置 */
+/** 未登录去登录页；初始化未完成先去引导页（连预览都不开放） */
 function RequireSession({ children }: { children: ReactNode }) {
   const token = useSessionStore((s) => s.token);
   const storageReady = useSessionStore((s) => s.storageReady);
+  const students = useDataStore((s) => s.students);
+  const enabledRoles = useAppStore((s) => s.enabledRoles);
+  const ready = storageReady && students.length > 0 && enabledRoles.length > 1;
   if (!token) return <Navigate to="/login" replace />;
-  if (!storageReady) return <Navigate to="/storage" replace />;
+  if (!ready) return <Navigate to="/setup" replace />;
   return <>{children}</>;
+}
+
+/** 配置完成后访问 /setup 直接放行到工作台 */
+function SetupGate() {
+  const token = useSessionStore((s) => s.token);
+  const storageReady = useSessionStore((s) => s.storageReady);
+  const students = useDataStore((s) => s.students);
+  const enabledRoles = useAppStore((s) => s.enabledRoles);
+  if (!token) return <Navigate to="/login" replace />;
+  const ready = storageReady && students.length > 0 && enabledRoles.length > 1;
+  if (ready) return <Navigate to="/dashboard" replace />;
+  return <SetupPage />;
 }
 
 export function AppRouter() {
@@ -143,6 +157,7 @@ export function AppRouter() {
             </Suspense>
           }
         />
+        <Route path="/setup" element={<SetupGate />} />
 
         <Route
           element={
@@ -178,6 +193,8 @@ export function AppRouter() {
               </ModuleGate>
             }
           />
+          {/* 点名已合并进班级名册，旧链接统一跳转 */}
+          <Route path="rollcall" element={<Navigate to="/students" replace />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

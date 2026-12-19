@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Eye, EyeOff, KeyRound, Link2Off, RotateCcw, Save, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, Eye, EyeOff, KeyRound, Link2Off, RotateCcw, Save, ShieldCheck, Store, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Chip, PageHeader, Switch } from '@/components/ui/primitives';
@@ -42,6 +42,8 @@ export function RolesPage() {
   const refreshClass = useSessionStore((s) => s.refreshClass);
   const prefix = useSessionStore((s) => s.prefix);
   const roleCodes = useSessionStore((s) => s.roleCodes);
+  const shownPrefix = prefix;
+  const shownCodes = roleCodes;
 
   const [preview, setPreview] = useState<Preview | null>(null);
   const [infoDraft, setInfoDraft] = useState(classInfo);
@@ -228,6 +230,18 @@ export function RolesPage() {
         </p>
       </div>
 
+      {currentRole === 'monitor' && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-panel border border-line bg-surface px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Store size={16} className="shrink-0 text-accent" />
+            <p className="min-w-0 text-footnote text-muted">班级数据存放在你自己的 Gitee 仓库，令牌只保存在服务端</p>
+          </div>
+          <Link to="/storage" className="shrink-0 text-footnote text-accent hover:underline">
+            配置 Gitee 存储 →
+          </Link>
+        </div>
+      )}
+
       <h2 className="mb-3 mt-7 flex items-center gap-2 text-headline text-ink">
         <CheckCircle2 size={16} className="text-ok" /> 在岗岗位
         <span className="text-footnote font-normal text-faint">{onDuty.length}</span>
@@ -298,7 +312,7 @@ export function RolesPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-panel bg-surface2 px-4 py-3">
           <span className="text-footnote text-muted">班级前缀</span>
           <span className="font-mono text-title2 tracking-[0.22em] text-accent">
-            {showPrefix ? prefix ?? '•••••' : '•••••'}
+            {showPrefix ? shownPrefix ?? '•••••' : '•••••'}
           </span>
           <button
             type="button"
@@ -318,7 +332,7 @@ export function RolesPage() {
 
         <div className="mt-4 grid gap-1.5">
           {enabledRoles.map((role) => {
-            const code = roleCodes?.[role] ?? '';
+            const code = shownCodes?.[role] ?? '';
             const isRevealed = Boolean(revealed[role]);
             return (
               <div
@@ -327,7 +341,7 @@ export function RolesPage() {
               >
                 <span className="w-[74px] shrink-0 text-footnote font-medium text-ink">{roleName(role)}</span>
                 <span className="font-mono text-footnote tracking-[0.18em] text-muted">
-                  {isRevealed && prefix ? `${prefix}-${code}` : '•••••-•••••'}
+                  {isRevealed && shownPrefix ? `${shownPrefix}-${code}` : '•••••-•••••'}
                 </span>
                 <button
                   type="button"

@@ -33,13 +33,13 @@ export function CarePage() {
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<Record<string, string>>({});
 
-  const filtered = useMemo(
-    () =>
-      students.filter(
-        (student) => student.name.includes(keyword.trim()) || student.studentNo.includes(keyword.trim()),
-      ),
-    [students, keyword],
-  );
+  const filtered = useMemo(() => {
+    // 女生委员只看女生名单，其余岗位按完整名册检索
+    const base = currentRole === 'girls' ? students.filter((student) => student.gender === 'female') : students;
+    const term = keyword.trim();
+    if (!term) return base;
+    return base.filter((student) => student.name.includes(term) || student.studentNo.includes(term));
+  }, [students, keyword, currentRole]);
 
   const student = students.find((item) => item.id === selectedId) ?? filtered[0] ?? students[0];
 
@@ -113,8 +113,8 @@ export function CarePage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card padded={false} className="overflow-hidden">
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_1fr]">
+        <Card padded={false} className="overflow-hidden lg:sticky lg:top-[68px]">
           <div className="border-b border-line p-3">
             <div className="flex items-center gap-2 rounded-field border border-line bg-surface2 px-2.5">
               <Search size={14} className="text-faint" />
@@ -126,7 +126,7 @@ export function CarePage() {
               />
             </div>
           </div>
-          <div className="max-h-[520px] overflow-y-auto">
+          <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
             {filtered.map((item: Student) => (
               <button
                 key={item.id}
@@ -155,7 +155,7 @@ export function CarePage() {
         </Card>
 
         {student ? (
-          <div className="grid gap-3">
+          <div className="grid gap-3 lg:max-h-[calc(100vh-160px)] lg:overflow-y-auto lg:pr-1">
             <Card>
               <div className="flex flex-wrap items-center gap-2">
                 <HeartHandshake size={17} className="text-accent" />
