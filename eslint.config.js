@@ -4,7 +4,19 @@ import tseslint from 'typescript-eslint';
 
 /** 只看 src / server / api / scripts，产物与缓存目录跳过 */
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', '.cache/**', '.data/**', 'coverage/**', 'docs/**', 'public/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      '.cache/**',
+      '.data/**',
+      'coverage/**',
+      'docs/**',
+      'public/**',
+      // 本地 PRD 打包产物（含 mermaid 等内嵌 JS），不是源码，跳过避免误报
+      'classcontrol-prd/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
