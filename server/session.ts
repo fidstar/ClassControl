@@ -39,19 +39,20 @@ export async function signSession(payload: SessionPayload, secret: string): Prom
 export async function verifySession(token: string, secret: string): Promise<SessionPayload | null> {
   const [body, signature] = token.split('.');
   if (!body || !signature) return null;
-  const valid = await crypto.subtle.verify(
-    'HMAC',
-    await key(secret),
-    decodeBase64Url(signature),
-    encoder.encode(body),
-  );
-  if (!valid) return null;
   try {
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      await key(secret),
+      decodeBase64Url(signature),
+      encoder.encode(body),
+    );
+    if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(body))) as SessionPayload;
     if (!payload.classId || !payload.roleId) return null;
     if (typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
     return payload;
   } catch {
+    // 畸形 token（非法 base64 / 签名 buffer 异常 / JSON 损坏）一律视为无效会话，返回 401 而非 500
     return null;
   }
 }
