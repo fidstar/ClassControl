@@ -124,3 +124,42 @@ export function buildModuleContext(module: AiModuleKey): string {
       return JSON.stringify(base);
   }
 }
+
+/** 常驻对话框用的一屏总览：跨模块汇总，便于一句话指令判断该做什么 */
+export function buildOverviewContext(): string {
+  const app = useAppStore.getState();
+  const data = useDataStore.getState();
+  const tasks = useTaskStore.getState().items;
+  const announcements = useAnnouncementStore.getState().items;
+  const exams = useGradesStore.getState().exams;
+  const latest = [...exams].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0];
+
+  return JSON.stringify({
+    日期: todayIso(),
+    班级: app.classInfo.className || app.className,
+    当前岗位: roleName(app.currentRole),
+    班级人数: data.students.length,
+    待办: {
+      未完成: data.todos.filter((todo) => !todo.done).length,
+      最近: data.todos.slice(0, 8).map((todo) => ({ 标题: todo.title, 日期: todo.date, 完成: todo.done })),
+    },
+    任务: {
+      未完成: tasks.filter((task) => task.status !== 'done').length,
+      逾期: tasks
+        .filter((task) => task.status !== 'done' && overdueDays(task.dueAt) > 0)
+        .slice(0, 8)
+        .map((task) => ({ 标题: task.title, 截止: task.dueAt, 逾期天数: overdueDays(task.dueAt) })),
+      进行中: tasks
+        .filter((task) => task.status !== 'done')
+        .slice(0, 8)
+        .map((task) => ({ 标题: task.title, 状态: task.status, 截止: task.dueAt })),
+    },
+    公告: announcements.slice(0, 3).map((item) => ({ 标题: item.title, 已读: item.readBy.length })),
+    流程: data.workflows.slice(0, 5).map((run) => ({
+      标题: run.title,
+      状态: run.status,
+      节点: run.nodes.map((node) => `${node.title}(${node.ownerRole})`),
+    })),
+    最近考试: latest ? { 名称: latest.exam, 科目: latest.subjects } : null,
+  });
+}
