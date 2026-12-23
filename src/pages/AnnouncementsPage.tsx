@@ -24,6 +24,7 @@ import { useToastStore } from '@/store/toastStore';
 import { can, canDelete, permissionOf, PERMISSION_LABEL } from '@/core/permissions';
 import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { AnnouncementEditor } from './announcements/AnnouncementEditor';
 import type { EditorDraft } from './announcements/AnnouncementEditor';
 import { AnnouncementDetail } from './announcements/AnnouncementDetail';
@@ -205,6 +206,7 @@ export function AnnouncementsPage() {
         desc="班长、团支书可发布并设置可见范围，其余岗位阅览。"
         actions={
           <>
+            <AiAssistButton module="announcements" />
             <Chip tone={perm === 'none' ? 'muted' : 'accent'}>
               {roleName(currentRole)}：{PERMISSION_LABEL[perm]}
             </Chip>

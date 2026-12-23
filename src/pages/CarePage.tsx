@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import type { RoleId, Student } from '@/types';
 
 interface CareGroup {
@@ -91,7 +92,12 @@ export function CarePage() {
         eyebrow="SECTION 05 · 关怀"
         title="成长与关怀"
         desc="按分工记录关怀情况，不做诊断、不打分。"
-        actions={<Chip tone="muted">{roleName(currentRole)}</Chip>}
+        actions={
+          <>
+            <AiAssistButton module="care" />
+            <Chip tone="muted">{roleName(currentRole)}</Chip>
+          </>
+        }
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

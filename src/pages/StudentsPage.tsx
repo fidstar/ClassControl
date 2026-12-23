@@ -7,6 +7,7 @@ import { RollcallPanel } from './students/RollcallPanel';
 import { canEdit } from '@/core/permissions';
 import { initialOf } from '@/core/roster';
 import { ROLES, roleName } from '@/core/roles';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
@@ -588,6 +589,8 @@ export function StudentsPage() {
         desc="点卡片置灰点名，右键或长按查看详情。搜索支持姓名、学号与学号末两位。"
         actions={
           <>
+            {/* 点名（已并入名册）就地唤起 AI，生成催到提醒与处理建议 */}
+            {tab === 'rollcall' && <AiAssistButton module="rollcall" />}
             {editable ? (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setSampleOpen(true)}>
