@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore';
 import { useThemeStore } from '@/store/themeStore';
 import { startWorkflowReminders } from '@/store/workflowReminders';
 import { ToastHost } from '@/components/ui/ToastHost';
+import { AiCommander } from './AiCommander';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
@@ -59,6 +60,8 @@ export function AppShell() {
         </div>
       </div>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {/* 常驻执行助手：任何页面都能一句话安排工作 */}
+      <AiCommander />
       <ToastHost />
     </div>
   );

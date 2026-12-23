@@ -62,6 +62,88 @@ A-104 连续两周低于达标线，建议：一是生活委员本周内现场�
   }
 }
 
+/**
+ * 常驻对话框的演示计划：按关键词给出不同的动作组合，
+ * 结构必须与真实模型约定的 JSON 一致，这样演示站的写入链路才是真操作。
+ */
+export function demoCommandPlan(text: string): string {
+  if (/公告|通知|告知|提醒一下/.test(text)) {
+    return JSON.stringify({
+      reply: '已根据你的要求起草一条公告，确认后可直接发布。',
+      actions: [
+        {
+          type: 'announcement',
+          title: '关于本周班级事务安排的通知',
+          content:
+            '各位同学：\n\n本周班级事务安排如下：\n1. 评奖材料请于周三 20:00 前交给学委\n2. 周四下午团日活动，班委 14:00 到场布置\n3. 卫生检查改为周五早读后，请提前整理\n\n请相互转告，有疑问在班级群提出。',
+          scope: 'class',
+          needReceipt: true,
+        },
+      ],
+    });
+  }
+  if (/流程|节点|串联|审批/.test(text)) {
+    return JSON.stringify({
+      reply: '已按三段式搭好流程：通知、执行、归档。',
+      actions: [
+        {
+          type: 'workflow',
+          items: [
+            { title: '发布活动通知', ownerRole: 'secretary', dueAt: today(1) },
+            { title: '准备物料与签到表', ownerRole: 'artsport', dueAt: today(2) },
+            { title: '现场组织与拍照', ownerRole: 'publicity', dueAt: today(3) },
+            { title: '汇总反馈并归档', ownerRole: 'monitor', dueAt: today(5) },
+          ],
+        },
+      ],
+    });
+  }
+  if (/任务|指派|派给|跟进/.test(text)) {
+    return JSON.stringify({
+      reply: '已派发 3 条任务，负责人与验收人可在任务中心调整。',
+      actions: [
+        {
+          type: 'tasks',
+          items: [
+            {
+              title: '汇总评奖申请材料',
+              description: '核对申请表、成绩单与获奖证明，形成评议清单',
+              dueAt: today(2),
+              priority: 'high',
+            },
+            {
+              title: '整理团日活动照片',
+              description: '挑选 10 张现场照片，配 200 字说明',
+              dueAt: today(3),
+              priority: 'medium',
+            },
+            {
+              title: '更新班级值日表',
+              description: '按寝室轮换，贴在班级公告栏',
+              dueAt: today(4),
+              priority: 'low',
+            },
+          ],
+        },
+      ],
+    });
+  }
+  return JSON.stringify({
+    reply: '已把这周的班级事务拆成 4 条待办。',
+    actions: [
+      {
+        type: 'todos',
+        items: [
+          { title: '提醒未交评奖材料的同学', note: '按名单逐个私聊，晚上 20:00 前收齐', date: today(1) },
+          { title: '整理团日活动签到表', note: '按寝室顺序排列，便于现场核对', date: today(2) },
+          { title: '跟进 A-104 寝室卫生整改', note: '周日前拍照反馈，生活委员复查', date: today(3) },
+          { title: '发布期末复习资料共享表', note: '学委汇总各科重点，附在公告里', date: today(4) },
+        ],
+      },
+    ],
+  });
+}
+
 function today(offsetDays = 0): string {
   const date = new Date();
   date.setDate(date.getDate() + offsetDays);
