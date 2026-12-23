@@ -530,15 +530,15 @@ interface AiRequest {
 const PROVIDER_BASE: Record<string, string> = {
   openai: 'https://api.openai.com/v1',
   claude: 'https://api.anthropic.com',
-  deepseek: 'https://api.deepseek.com/v1',
+  deepseek: 'https://api.deepseek.com',
   kimi: 'https://api.moonshot.cn/v1',
   mimo: 'https://api.xiaomimimo.com/v1',
-  minimax: 'https://api.minimax.chat/v1',
+  minimax: 'https://api.minimaxi.com/v1',
   glm: 'https://open.bigmodel.cn/api/paas/v4',
   qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
   grok: 'https://api.x.ai/v1',
   gemini: 'https://generativelanguage.googleapis.com',
-  opencode: 'https://api.opencode.ai/v1',
+  opencode: 'https://opencode.ai/zen/v1',
 };
 
 const THINKING_BUDGET: Record<string, number> = { low: 1024, medium: 4096, high: 8192 };
