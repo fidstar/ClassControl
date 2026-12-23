@@ -7,7 +7,6 @@ import { ServerError } from '@/api/server';
 import { ALL_NAV_ITEMS } from '@/core/nav';
 import { ROLES, roleName } from '@/core/roles';
 import { IS_DEMO } from '@/demo/config';
-import { clearDemoBinding, demoTakenRoles } from '@/demo/bindings';
 import { DEMO_CODES, DEMO_PREFIX } from '@/demo/people';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
@@ -49,7 +48,7 @@ export function RolesPage() {
   /** 演示环境用内置口令展示，正式环境用班长从服务端拉取的口令 */
   const shownPrefix = IS_DEMO ? DEMO_PREFIX : prefix;
   const shownCodes = IS_DEMO ? DEMO_CODES : roleCodes;
-  const [demoBound, setDemoBound] = useState<string[]>(() => (IS_DEMO ? demoTakenRoles() : []));
+  const [demoBound, setDemoBound] = useState<string[]>(['monitor']);
   const bound: string[] = IS_DEMO ? demoBound : boundRoles;
 
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -183,9 +182,9 @@ export function RolesPage() {
   /** 注销岗位：清除密码绑定并同时换新口令，之后该班委才能重新绑定 */
   const unbindRole = async (roleId: RoleId) => {
     if (IS_DEMO) {
-      clearDemoBinding(roleId);
-      setDemoBound(demoTakenRoles());
-      toast(`已注销「${roleName(roleId)}」`, { tone: 'warn', desc: '演示环境的密码绑定已清除' });
+      // 演示环境只演示「注销后解除锁定」的效果，不改真实数据
+      setDemoBound((prev) => prev.filter((id) => id !== roleId));
+      toast(`已注销「${roleName(roleId)}」`, { tone: 'warn', desc: '演示环境仅演示注销效果' });
       return;
     }
     try {
