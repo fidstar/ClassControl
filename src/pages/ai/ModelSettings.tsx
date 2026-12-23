@@ -10,10 +10,13 @@ import type { AiThinking } from '@/store/aiStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/store/toastStore';
 
-/** 当前厂商的接口格式：Claude / Gemini 与 OpenAI 兼容三家走不同协议 */
+/** 当前厂商的接口格式，按 parameters 里约定的协议展示 */
 function protocolOf(provider: string): string {
-  if (provider === 'claude') return 'Anthropic Messages（/v1/messages）';
-  if (provider === 'gemini') return 'Gemini generateContent';
+  const protocol = providerById(provider).protocol;
+  if (protocol === 'anthropic') return 'Anthropic Messages（/v1/messages）';
+  if (protocol === 'responses') return 'Responses（/responses）';
+  if (protocol === 'interactions') return 'Google Interactions（/interactions）';
+  if (protocol === 'gemini') return 'Gemini generateContent';
   return 'Chat Completions（/chat/completions）';
 }
 

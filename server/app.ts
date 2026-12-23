@@ -528,17 +528,32 @@ interface AiRequest {
 }
 
 const PROVIDER_BASE: Record<string, string> = {
-  openai: 'https://api.openai.com/v1',
-  claude: 'https://api.anthropic.com',
-  deepseek: 'https://api.deepseek.com',
-  kimi: 'https://api.moonshot.cn/v1',
-  mimo: 'https://api.xiaomimimo.com/v1',
-  minimax: 'https://api.minimaxi.com/v1',
+  openai: 'https://ai98pro.xyz/v1',
+  claude: 'https://ai98pro.xyz/v1',
+  deepseek: 'https://api.deepseek.com/anthropic',
+  kimi: 'https://api.kimi.com/coding/v1',
+  mimo: 'https://api.xiaomimimo.com/anthropic',
+  minimax: 'https://api.minimaxi.com/anthropic',
   glm: 'https://open.bigmodel.cn/api/paas/v4',
-  qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  grok: 'https://api.x.ai/v1',
-  gemini: 'https://generativelanguage.googleapis.com',
-  opencode: 'https://opencode.ai/zen/v1',
+  qwen: 'https://dashscope.aliyuncs.com/apps/anthropic',
+  grok: 'https://ai98pro.xyz/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+  opencode: 'https://opencode.ai/zen/go/v1',
+};
+
+/** 每家厂商实际使用的协议，决定请求路径与解析方式 */
+const PROVIDER_PROTOCOL: Record<string, 'openai' | 'anthropic' | 'responses' | 'gemini' | 'interactions'> = {
+  openai: 'responses',
+  claude: 'anthropic',
+  deepseek: 'anthropic',
+  kimi: 'openai',
+  mimo: 'anthropic',
+  minimax: 'anthropic',
+  glm: 'openai',
+  qwen: 'anthropic',
+  grok: 'responses',
+  gemini: 'interactions',
+  opencode: 'openai',
 };
 
 const THINKING_BUDGET: Record<string, number> = { low: 1024, medium: 4096, high: 8192 };
@@ -608,13 +623,16 @@ function resolveBaseUrl(body: AiRequest): string {
 async function callModel(body: AiRequest): Promise<{ text: string }> {
   const base = resolveBaseUrl(body);
   const thinking = body.thinking ?? 'off';
+  const protocol = PROVIDER_PROTOCOL[body.provider] ?? 'openai';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
 
   try {
-    if (body.provider === 'claude') {
+    if (protocol === 'anthropic') {
       const budget = thinking === 'off' ? 0 : THINKING_BUDGET[thinking] ?? 2048;
-      const response = await fetch(`${base}/v1/messages`, {
+      // base 可能已经带 /v1（如 https://ai98pro.xyz/v1），避免拼成 /v1/v1/messages
+      const endpoint = `${base}${/\/v1$/.test(base) ? '' : '/v1'}/messages`;
+      const response = await fetch(endpoint, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -634,9 +652,31 @@ async function callModel(body: AiRequest): Promise<{ text: string }> {
       return parseClaude(response);
     }
 
-    if (body.provider === 'gemini') {
+    if (protocol === 'interactions' || protocol === 'gemini') {
+      const root = /\/v1beta$/.test(base) ? base : `${base}/v1beta`;
+      if (protocol === 'interactions') {
+        const interaction = await fetch(`${root}/interactions`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': body.apiKey },
+          body: JSON.stringify({
+            model: body.model,
+            ...(body.system ? { system_instruction: body.system } : {}),
+            input: body.messages.map((message) => ({
+              role: message.role === 'assistant' ? 'model' : 'user',
+              content: [{ type: 'text', text: message.content }],
+            })),
+            ...(thinking === 'off' ? {} : { generation_config: { thinking_level: thinking } }),
+          }),
+        });
+        // 有些兼容网关尚未提供 /interactions，回落到 generateContent
+        if (interaction.ok) return parseInteractions(interaction);
+        if (interaction.status !== 404 && interaction.status !== 400) {
+          throw new Error(await readError(interaction));
+        }
+      }
       const response = await fetch(
-        `${base}/v1beta/models/${encodeURIComponent(body.model)}:generateContent?key=${encodeURIComponent(body.apiKey)}`,
+        `${root}/models/${encodeURIComponent(body.model)}:generateContent?key=${encodeURIComponent(body.apiKey)}`,
         {
           method: 'POST',
           signal: controller.signal,
@@ -656,12 +696,27 @@ async function callModel(body: AiRequest): Promise<{ text: string }> {
       return parseGemini(response);
     }
 
-    const extra: Record<string, unknown> = {};
-    if (thinking !== 'off') {
-      if (body.provider === 'openai' || body.provider === 'grok') extra.reasoning_effort = thinking;
-      if (body.provider === 'qwen') extra.enable_thinking = true;
-      if (body.provider === 'glm') extra.thinking = { type: 'enabled' };
+    if (protocol === 'responses') {
+      const response = await fetch(`${base}/responses`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${body.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: body.model,
+          ...(body.system ? { instructions: body.system } : {}),
+          input: body.messages,
+          temperature: 0.6,
+          ...(thinking === 'off' ? {} : { reasoning: { effort: thinking } }),
+        }),
+      });
+      return parseResponses(response);
     }
+
+    const extra: Record<string, unknown> = {};
+    if (thinking !== 'off' && body.provider === 'glm') extra.thinking = { type: 'enabled' };
     const response = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       signal: controller.signal,
@@ -712,6 +767,42 @@ async function parseClaude(response: Response): Promise<{ text: string }> {
     .filter((block) => block.type === 'text')
     .map((block) => block.text ?? '')
     .join('');
+  if (!text) throw new Error('模型没有返回内容');
+  return { text };
+}
+
+/** OpenAI / xAI 的 Responses API：优先取 output_text，再回退拼 output[].content[] */
+async function parseResponses(response: Response): Promise<{ text: string }> {
+  if (!response.ok) throw new Error(await readError(response));
+  const payload = (await response.json()) as {
+    output_text?: string;
+    output?: { content?: { type?: string; text?: string }[] }[];
+  };
+  const text =
+    payload.output_text ??
+    (payload.output ?? [])
+      .flatMap((item) => item.content ?? [])
+      .filter((block) => block.type === 'output_text' || block.type === 'text')
+      .map((block) => block.text ?? '')
+      .join('');
+  if (!text) throw new Error('模型没有返回内容');
+  return { text };
+}
+
+/** Google Interactions：结构尚未完全统一，按常见字段依次兜底 */
+async function parseInteractions(response: Response): Promise<{ text: string }> {
+  if (!response.ok) throw new Error(await readError(response));
+  const payload = (await response.json()) as {
+    output_text?: string;
+    text?: string;
+    output?: { content?: { text?: string }[]; text?: string }[];
+  };
+  const text =
+    payload.output_text ??
+    payload.text ??
+    (payload.output ?? [])
+      .flatMap((item) => (item.content ? item.content.map((block) => block.text ?? '') : [item.text ?? '']))
+      .join('');
   if (!text) throw new Error('模型没有返回内容');
   return { text };
 }
