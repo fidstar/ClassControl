@@ -10,6 +10,17 @@ export interface GiteeConfig {
   token: string;
 }
 
+/** 岗位绑定：班委首次用口令登录时自设密码，此后仅凭密码进入 */
+export interface RoleBinding {
+  /** PBKDF2 摘要 */
+  hash: string;
+  salt: string;
+  /** 忘记密码时的一次性恢复码摘要 */
+  recoveryHash: string;
+  recoverySalt: string;
+  boundAt: string;
+}
+
 export interface ClassRecord {
   id: string;
   name: string;
@@ -19,6 +30,8 @@ export interface ClassRecord {
   /** 岗位 → 5 位口令 */
   roleCodes: Record<string, string>;
   enabledRoles: string[];
+  /** 已绑定的岗位：绑定后口令不能再被班长变更 */
+  roleBindings?: Record<string, RoleBinding>;
   storage: GiteeConfig | null;
   revision: number;
   createdAt: string;
@@ -31,6 +44,8 @@ export interface SessionPayload {
   exp: number;
   /** 签发时该岗位口令的指纹：口令被重置后旧会话自然失效 */
   sig?: string;
+  /** bind 表示仅用于首次设置密码的短期凭证 */
+  mode?: 'session' | 'bind';
 }
 
 export interface Registry {

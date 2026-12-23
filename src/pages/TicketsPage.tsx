@@ -1,8 +1,12 @@
 import { Inbox, MessageSquareWarning, Send, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Card, Chip, PageHeader } from '@/components/ui/primitives';
+import { serverApi, ServerError } from '@/api/server';
+import { IS_DEMO } from '@/demo/config';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
+import { useSessionStore } from '@/store/sessionStore';
+import { pullNow } from '@/store/sync';
 import { useToastStore } from '@/store/toastStore';
 import { ROLES, roleName } from '@/core/roles';
 import { AiAssistButton } from '@/pages/ai/AiDrawer';
@@ -46,8 +50,10 @@ export function TicketsPage() {
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [content, setContent] = useState('');
   const [reply, setReply] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const classId = useSessionStore((s) => s.classId);
 
-  const submit = () => {
+  const submit = async () => {
     const recent = recentSubmissions();
     if (recent.length >= RATE_LIMIT) {
       toast('今日提交已达上限', { tone: 'warn', desc: '同一设备 24 小时最多提交 5 条，请明天再来' });
@@ -57,15 +63,32 @@ export function TicketsPage() {
       toast('内容至少 10 个字', { tone: 'warn', desc: '写清楚具体场景更容易被采纳' });
       return;
     }
-    addTicket({
-      target,
-      category,
-      content: content.trim(),
-      escalated: target === '班长',
-    });
-    localStorage.setItem(RATE_KEY, JSON.stringify([...recent, Date.now()]));
-    setContent('');
-    toast('评价已提交', { tone: 'ok', desc: '本评价不记录提交人' });
+    const payload = { target, category, content: content.trim() };
+    setBusy(true);
+    try {
+      if (IS_DEMO) {
+        addTicket({ ...payload, escalated: target === '班长' });
+      } else {
+        // 走匿名通道：请求里不带任何身份信息，服务端也不记录来源
+        if (!classId) {
+          toast('登录状态异常', { tone: 'danger', desc: '请重新登录后再提交' });
+          return;
+        }
+        await serverApi.submitTicket(classId, payload);
+        // 立刻拉一次，让这条匿名评价出现在班长视角
+        await pullNow(true);
+      }
+      localStorage.setItem(RATE_KEY, JSON.stringify([...recent, Date.now()]));
+      setContent('');
+      toast('评价已提交', { tone: 'ok', desc: '服务端不记录提交人、IP 与设备信息' });
+    } catch (error) {
+      toast('提交失败', {
+        tone: 'danger',
+        desc: error instanceof ServerError ? error.message : '请检查网络后重试',
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -92,7 +115,7 @@ export function TicketsPage() {
             </span>
             <div>
               <h2 className="text-headline text-ink">提交评价</h2>
-              <p className="text-footnote text-muted">数据结构中不含提交人字段</p>
+              <p className="text-footnote text-muted">走独立匿名通道，数据与日志都不含提交人</p>
             </div>
           </div>
 
@@ -150,8 +173,8 @@ export function TicketsPage() {
             </label>
 
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={submit}>
-                <Send size={14} /> 匿名提交
+              <Button size="sm" onClick={() => void submit()} disabled={busy}>
+                <Send size={14} /> {busy ? '提交中…' : '匿名提交'}
               </Button>
               <span className="flex items-center gap-1 text-tiny text-faint">
                 <ShieldCheck size={12} /> 不记录提交人

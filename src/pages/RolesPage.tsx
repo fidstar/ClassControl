@@ -7,6 +7,7 @@ import { ServerError } from '@/api/server';
 import { ALL_NAV_ITEMS } from '@/core/nav';
 import { ROLES, roleName } from '@/core/roles';
 import { IS_DEMO } from '@/demo/config';
+import { clearDemoBinding, demoTakenRoles } from '@/demo/bindings';
 import { DEMO_CODES, DEMO_PREFIX } from '@/demo/people';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
@@ -44,9 +45,12 @@ export function RolesPage() {
   const refreshClass = useSessionStore((s) => s.refreshClass);
   const prefix = useSessionStore((s) => s.prefix);
   const roleCodes = useSessionStore((s) => s.roleCodes);
+  const boundRoles = useSessionStore((s) => s.boundRoles);
   /** 演示环境用内置口令展示，正式环境用班长从服务端拉取的口令 */
   const shownPrefix = IS_DEMO ? DEMO_PREFIX : prefix;
   const shownCodes = IS_DEMO ? DEMO_CODES : roleCodes;
+  const [demoBound, setDemoBound] = useState<string[]>(() => (IS_DEMO ? demoTakenRoles() : []));
+  const bound: string[] = IS_DEMO ? demoBound : boundRoles;
 
   const [preview, setPreview] = useState<Preview | null>(null);
   const [infoDraft, setInfoDraft] = useState(classInfo);
@@ -143,7 +147,15 @@ export function RolesPage() {
     toast('已按名册启用岗位', { tone: 'ok', desc: `共启用 ${present.size} 个岗位` });
   };
 
-  const rotateRoleCode = async (roleId: RoleId, mode: 'reset' | 'unbind') => {
+  const rotateRoleCode = async (roleId: RoleId) => {
+    // 已绑定账号的岗位：换口令等于把在岗班委锁在门外，必须先注销
+    if (bound.includes(roleId)) {
+      toast('该岗位已绑定账号', {
+        tone: 'warn',
+        desc: '先「注销岗位」解除绑定，再发放新口令；否则该班委将无法登录',
+      });
+      return;
+    }
     if (IS_DEMO) {
       toast('演示环境口令固定，不做实际重置', { tone: 'warn' });
       return;
@@ -153,15 +165,43 @@ export function RolesPage() {
       setRevealed((prev) => ({ ...prev, [roleId]: true }));
       pushAudit({
         actor: '班长',
-        action: mode === 'reset' ? '重置岗位口令' : '解绑岗位口令',
+        action: '重置岗位口令',
         target: roleName(roleId),
         scope: '口令',
         result: 'ok',
       });
       const next = useSessionStore.getState().roleCodes?.[roleId] ?? '';
-      toast(mode === 'reset' ? `${roleName(roleId)} 口令已重置` : `已解绑「${roleName(roleId)}」`, {
-        tone: mode === 'reset' ? 'ok' : 'warn',
+      toast(`${roleName(roleId)} 口令已重置`, {
+        tone: 'ok',
         desc: `新口令 ${useSessionStore.getState().prefix}-${next}`,
+      });
+    } catch (error) {
+      toast('操作失败', { tone: 'danger', desc: error instanceof ServerError ? error.message : '请稍后重试' });
+    }
+  };
+
+  /** 注销岗位：清除密码绑定并同时换新口令，之后该班委才能重新绑定 */
+  const unbindRole = async (roleId: RoleId) => {
+    if (IS_DEMO) {
+      clearDemoBinding(roleId);
+      setDemoBound(demoTakenRoles());
+      toast(`已注销「${roleName(roleId)}」`, { tone: 'warn', desc: '演示环境的密码绑定已清除' });
+      return;
+    }
+    try {
+      await patchClass({ unbindRole: roleId });
+      setRevealed((prev) => ({ ...prev, [roleId]: true }));
+      pushAudit({
+        actor: '班长',
+        action: '注销岗位绑定',
+        target: roleName(roleId),
+        scope: '口令',
+        result: 'ok',
+      });
+      const next = useSessionStore.getState().roleCodes?.[roleId] ?? '';
+      toast(`已注销「${roleName(roleId)}」`, {
+        tone: 'warn',
+        desc: `密码已清除，新口令 ${useSessionStore.getState().prefix}-${next}`,
       });
     } catch (error) {
       toast('操作失败', { tone: 'danger', desc: error instanceof ServerError ? error.message : '请稍后重试' });
@@ -360,6 +400,7 @@ export function RolesPage() {
           {enabledRoles.map((role) => {
             const code = shownCodes?.[role] ?? '';
             const isRevealed = Boolean(revealed[role]);
+            const isBound = bound.includes(role);
             return (
               <div
                 key={role}
@@ -369,6 +410,7 @@ export function RolesPage() {
                 <span className="font-mono text-footnote tracking-[0.18em] text-muted">
                   {isRevealed && shownPrefix ? `${shownPrefix}-${code}` : '•••••-•••••'}
                 </span>
+                {isBound && <Chip tone="ok">已绑定账号</Chip>}
                 <button
                   type="button"
                   onClick={() => setRevealed((prev) => ({ ...prev, [role]: !prev[role] }))}
@@ -378,11 +420,17 @@ export function RolesPage() {
                   {isRevealed ? '隐藏' : '显示'}
                 </button>
                 <div className="ml-auto flex items-center gap-2">
-                  <Button size="sm" variant="quiet" onClick={() => rotateRoleCode(role, 'reset')}>
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    disabled={isBound}
+                    title={isBound ? '已绑定账号，先注销岗位再换口令' : '重置该岗位口令'}
+                    onClick={() => void rotateRoleCode(role)}
+                  >
                     <RotateCcw size={12} /> 重置
                   </Button>
-                  <Button size="sm" variant="quiet" onClick={() => rotateRoleCode(role, 'unbind')}>
-                    <Link2Off size={12} /> 解绑
+                  <Button size="sm" variant="quiet" onClick={() => void unbindRole(role)}>
+                    <Link2Off size={12} /> 注销岗位
                   </Button>
                 </div>
               </div>
@@ -390,7 +438,8 @@ export function RolesPage() {
           })}
         </div>
         <p className="mt-3 text-tiny leading-relaxed text-faint">
-          解绑只重置口令、保留岗位与历史数据；旧口令立即失效。
+          岗位一旦被班委绑定并设置密码，口令就不能再变更，否则该班委会被锁在门外；需要换人时先「注销岗位」，
+          密码会被清除并同时换发新口令。
         </p>
       </Card>
 

@@ -46,7 +46,20 @@ export interface LoginResult {
   term: string;
   enabledRoles: RoleId[];
   storageReady: boolean;
+  /** 首次绑定/重置密码时返回，只展示一次 */
+  recoveryCode?: string;
 }
+
+/** 岗位尚未绑定：口令只能换取一次性的密码设置凭证 */
+export interface BindRequired {
+  needBind: true;
+  bindTicket: string;
+  roleId: RoleId;
+  className: string;
+  term: string;
+}
+
+export type LoginResponse = LoginResult | BindRequired;
 
 export interface ServerClass {
   id: string;
@@ -55,6 +68,8 @@ export interface ServerClass {
   enabledRoles: RoleId[];
   prefix?: string;
   roleCodes?: Partial<Record<RoleId, string>>;
+  /** 已绑定账号（已自设密码）的岗位，绑定后班长不能改口令 */
+  boundRoles?: RoleId[];
   myCodeSuffix?: string;
   storage: {
     configured: boolean;
@@ -104,10 +119,29 @@ export const serverApi = {
       monitorCode: string;
       classNameCode: string;
       roleCodes: Partial<Record<RoleId, string>>;
+      bindTicket: string;
     }>('/class/create', { method: 'POST', body: JSON.stringify({ className, term }) }),
 
-  login: (code: string) =>
-    request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ code }) }),
+  login: (code: string, password?: string) =>
+    request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(password ? { code, password } : { code }),
+    }),
+
+  /** 首次绑定岗位：用一次性凭证设置密码 */
+  bindRole: (ticket: string, password: string) =>
+    request<LoginResult>('/auth/bind', { method: 'POST', body: JSON.stringify({ ticket, password }) }),
+
+  /** 忘记密码：口令 + 恢复码重设 */
+  recoverPassword: (code: string, recoveryCode: string, password: string) =>
+    request<LoginResult>('/auth/recover', {
+      method: 'POST',
+      body: JSON.stringify({ code, recoveryCode, password }),
+    }),
+
+  /** 匿名评价：不带任何身份信息，只带班级 id */
+  submitTicket: (classId: string, payload: { target: string; category: string; content: string }) =>
+    request<{ ok: boolean }>('/tickets', { method: 'POST', body: JSON.stringify({ classId, ...payload }) }),
 
   getClass: (token: string) => request<{ class: ServerClass }>('/class', {}, token),
 
@@ -118,6 +152,7 @@ export const serverApi = {
       term?: string;
       enabledRoles?: RoleId[];
       rotateRole?: RoleId;
+      unbindRole?: RoleId;
       rotatePrefix?: boolean;
     },
   ) => request<{ class: ServerClass }>('/class', { method: 'PATCH', body: JSON.stringify(patch) }, token),
