@@ -1,4 +1,5 @@
 import { readGiteeFile, testGitee, writeGiteeFile } from './gitee';
+import { createRecoveryCode, hashPassword, passwordIssue, verifyPassword } from './password';
 import { DEFAULT_ENABLED_ROLES, ROLE_IDS } from './roles';
 import { openSecret, sealSecret } from './secrets';
 import { codeFingerprint, sessionExpiry, signSession, verifySession } from './session';
@@ -80,6 +81,7 @@ function publicClass(record: ClassRecord, withCodes: boolean, roleId: string) {
     term: record.term,
     enabledRoles: record.enabledRoles,
     ...(withCodes ? { roleCodes: record.roleCodes, prefix: record.prefix } : {}),
+    ...(withCodes ? { boundRoles: Object.keys(record.roleBindings ?? {}) } : {}),
     ...(withCodes ? {} : { myCodeSuffix: record.roleCodes[roleId] ?? '' }),
     storage: record.storage
       ? {
@@ -102,6 +104,8 @@ async function authenticate(
   if (!token) return fail('UNAUTHORIZED', '请先登录', 401);
   const payload = await verifySession(token, sessionSecret(deps));
   if (!payload) return fail('UNAUTHORIZED', '登录已过期，请重新输入口令', 401);
+  // 绑定凭证只能用来设置密码，不能当作会话读写数据
+  if (payload.mode === 'bind') return fail('UNAUTHORIZED', '请先设置岗位密码', 401);
   const record = await loadClass(deps.registry, payload.classId);
   if (!record) return fail('NOT_FOUND', '班级不存在或已被删除', 404);
   // 会话必须带着签发时的口令指纹；口令被重置后旧会话立即作废
@@ -180,6 +184,31 @@ const SYNC_PATHS = new Set([
   'aiPrompts',
 ]);
 
+/** 评价按 id 合并：匿名通道新提交的条目不能被客户端整包覆盖掉 */
+function mergeTickets(remote: unknown, local: unknown): unknown {
+  if (!Array.isArray(remote) || !Array.isArray(local)) return local;
+  const byId = new Map<string, unknown>();
+  const idOf = (item: unknown): string | null => {
+    if (!item || typeof item !== 'object') return null;
+    const id = (item as Record<string, unknown>).id;
+    return typeof id === 'string' ? id : null;
+  };
+  const timeOf = (item: unknown): string => {
+    if (!item || typeof item !== 'object') return '';
+    const createdAt = (item as Record<string, unknown>).createdAt;
+    return typeof createdAt === 'string' ? createdAt : '';
+  };
+  remote.forEach((item) => {
+    const id = idOf(item);
+    if (id) byId.set(id, item);
+  });
+  local.forEach((item) => {
+    const id = idOf(item);
+    if (id) byId.set(id, item);
+  });
+  return Array.from(byId.values()).sort((a, b) => timeOf(b).localeCompare(timeOf(a)));
+}
+
 /** 按模块把本次改动贴到云端快照上，未改动的模块保留其他人写入的版本 */
 function mergeSnapshot(remote: unknown, incoming: unknown, changed: string[]): unknown {
   if (!remote || typeof remote !== 'object') return incoming;
@@ -201,10 +230,55 @@ function mergeSnapshot(remote: unknown, incoming: unknown, changed: string[]): u
     }
     const leaf = segments[segments.length - 1];
     if (source && typeof source === 'object' && Object.prototype.hasOwnProperty.call(source, leaf)) {
-      target[leaf] = (source as Record<string, unknown>)[leaf];
+      const value = (source as Record<string, unknown>)[leaf];
+      target[leaf] = path === 'data.tickets' ? mergeTickets(target[leaf], value) : value;
     }
   });
   return merged;
+}
+
+/** 服务端主动改快照（匿名评价写入）：内部带一次乐观重试 */
+async function mutateSnapshot(
+  record: ClassRecord,
+  deps: Deps,
+  mutate: (snapshot: Record<string, unknown>) => Record<string, unknown>,
+): Promise<void> {
+  const storage = await storageOf(record, deps);
+  if (!storage) throw new Error('STORAGE_REQUIRED');
+  const file = `class-${record.id}.json`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let revision = 0;
+    let current: Record<string, unknown> = {};
+    let sha: string | null = null;
+
+    if (isLocalStorage(storage, deps)) {
+      const raw = await deps.localStore!.read(file);
+      const payload = raw ? (JSON.parse(raw) as { revision?: number; data?: Record<string, unknown> }) : null;
+      revision = Number(payload?.revision ?? 0);
+      current = payload?.data ?? {};
+    } else {
+      const remote = await readGiteeFile(storage);
+      const payload = remote.data as { revision?: number; data?: Record<string, unknown> } | null;
+      revision = Number(payload?.revision ?? 0);
+      current = payload?.data ?? {};
+      sha = remote.sha;
+    }
+
+    const next = mutate(current);
+    if (JSON.stringify(next).length > 900_000) throw new Error('TOO_LARGE');
+    const body = { revision: revision + 1, updatedAt: new Date().toISOString(), data: next };
+    if (isLocalStorage(storage, deps)) {
+      await deps.localStore!.write(file, JSON.stringify(body));
+      return;
+    }
+    try {
+      await writeGiteeFile(storage, body, sha, `匿名评价写入 ${body.updatedAt}`);
+      return;
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+  }
 }
 
 export async function handleApi(request: Request, deps: Deps): Promise<Response> {
@@ -251,6 +325,18 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       };
       await saveClass(deps.registry, record);
 
+      // 创建者即班长：直接给出设置密码的凭证，避免「先发口令再换会话」的中间态
+      const bindTicket = await signSession(
+        {
+          classId: record.id,
+          roleId: 'monitor',
+          exp: Date.now() + 10 * 60 * 1000,
+          sig: await codeFingerprint(record.id, 'monitor', roleCodes.monitor),
+          mode: 'bind',
+        },
+        sessionSecret(deps),
+      );
+
       return json({
         classId: record.id,
         className: record.name,
@@ -258,11 +344,12 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
         monitorCode: `${prefix}${roleCodes.monitor}`,
         classNameCode: prefix,
         roleCodes,
+        bindTicket,
       });
     }
 
     if (path === '/auth/login' && method === 'POST') {
-      const body = await readBody<{ code?: string }>(request);
+      const body = await readBody<{ code?: string; password?: string }>(request);
       const code = String(body?.code ?? '')
         .toUpperCase()
         .replace(/[^A-Z]/g, '');
@@ -278,13 +365,33 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
       if (roleId !== 'monitor' && !record.enabledRoles.includes(roleId)) {
         return fail('ROLE_DISABLED', '该岗位已停用，请联系班长', 403);
       }
-      const token = await signSession(
-        {
-          classId: record.id,
+
+      const sig = await codeFingerprint(record.id, roleId, record.roleCodes[roleId]);
+      const binding = record.roleBindings?.[roleId];
+
+      // 未绑定：口令只作为一次性入班凭证，必须当场设置密码
+      if (!binding) {
+        const bindTicket = await signSession(
+          { classId: record.id, roleId, exp: Date.now() + 10 * 60 * 1000, sig, mode: 'bind' },
+          sessionSecret(deps),
+        );
+        return json({
+          needBind: true,
+          bindTicket,
           roleId,
-          exp: sessionExpiry(),
-          sig: await codeFingerprint(record.id, roleId, record.roleCodes[roleId]),
-        },
+          className: record.name,
+          term: record.term,
+        });
+      }
+
+      const password = String(body?.password ?? '');
+      if (!password) return fail('PASSWORD_REQUIRED', '该岗位已设置密码，请输入密码', 401);
+      if (!(await verifyPassword(password, binding.hash, binding.salt))) {
+        return fail('UNAUTHORIZED', '密码不正确', 401);
+      }
+
+      const token = await signSession(
+        { classId: record.id, roleId, exp: sessionExpiry(), sig, mode: 'session' },
         sessionSecret(deps),
       );
       return json({
@@ -296,6 +403,171 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
         enabledRoles: record.enabledRoles,
         storageReady: Boolean(record.storage),
       });
+    }
+
+    /** 首次绑定岗位：用一次性口令凭证换取密码，并返回只展示一次的恢复码 */
+    if (path === '/auth/bind' && method === 'POST') {
+      const body = await readBody<{ ticket?: string; password?: string }>(request);
+      const payload = await verifySession(String(body?.ticket ?? ''), sessionSecret(deps));
+      if (!payload || payload.mode !== 'bind' || !payload.sig) {
+        return fail('UNAUTHORIZED', '绑定凭证已过期，请重新输入口令', 401);
+      }
+      const record = await loadClass(deps.registry, payload.classId);
+      if (!record) return fail('NOT_FOUND', '班级不存在', 404);
+      // 口令若已被重置，旧的绑定凭证同时失效
+      const expected = await codeFingerprint(record.id, payload.roleId, record.roleCodes[payload.roleId] ?? '');
+      if (expected !== payload.sig) {
+        return fail('UNAUTHORIZED', '岗位口令已更新，请重新输入口令', 401);
+      }
+      const password = String(body?.password ?? '');
+      const issue = passwordIssue(password);
+      if (issue) return fail('BAD_REQUEST', issue);
+      // 绑定凭证有效期内被抢用也不能覆盖已有密码
+      if (record.roleBindings?.[payload.roleId]) {
+        return fail('PASSWORD_EXISTS', '该岗位已完成绑定，请用密码登录', 409);
+      }
+
+      const { hash, salt } = await hashPassword(password);
+      const recoveryCode = createRecoveryCode();
+      const recovery = await hashPassword(recoveryCode);
+      record.roleBindings = {
+        ...(record.roleBindings ?? {}),
+        [payload.roleId]: {
+          hash,
+          salt,
+          recoveryHash: recovery.hash,
+          recoverySalt: recovery.salt,
+          boundAt: new Date().toISOString(),
+        },
+      };
+      await saveClass(deps.registry, record);
+
+      const token = await signSession(
+        { classId: record.id, roleId: payload.roleId, exp: sessionExpiry(), sig: payload.sig, mode: 'session' },
+        sessionSecret(deps),
+      );
+      return json({
+        token,
+        roleId: payload.roleId,
+        classId: record.id,
+        className: record.name,
+        term: record.term,
+        enabledRoles: record.enabledRoles,
+        storageReady: Boolean(record.storage),
+        recoveryCode,
+      });
+    }
+
+    /** 忘记密码：口令 + 恢复码重设密码，成功后恢复码轮换 */
+    if (path === '/auth/recover' && method === 'POST') {
+      const body = await readBody<{ code?: string; recoveryCode?: string; password?: string }>(request);
+      const code = String(body?.code ?? '')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '');
+      if (code.length !== 10) return fail('BAD_REQUEST', '请输入完整的 10 位口令');
+      const password = String(body?.password ?? '');
+      const issue = passwordIssue(password);
+      if (issue) return fail('BAD_REQUEST', issue);
+
+      const classId = await deps.registry.get(PREFIX_KEY(code.slice(0, 5)));
+      if (!classId) return fail('NOT_FOUND', '未找到对应班级，请核对班级前缀', 404);
+      const record = await loadClass(deps.registry, classId);
+      if (!record) return fail('NOT_FOUND', '未找到对应班级，请核对班级前缀', 404);
+      const suffix = code.slice(5);
+      const roleId = Object.keys(record.roleCodes).find((role) => record.roleCodes[role] === suffix);
+      if (!roleId) return fail('UNAUTHORIZED', '岗位口令不正确，请向班长确认', 401);
+      const binding = record.roleBindings?.[roleId];
+      if (!binding) return fail('NO_BINDING', '该岗位尚未设置密码，直接登录即可', 409);
+
+      const recoveryCode = String(body?.recoveryCode ?? '').trim().toUpperCase();
+      if (!recoveryCode) return fail('BAD_REQUEST', '请输入恢复码');
+      if (!(await verifyPassword(recoveryCode, binding.recoveryHash, binding.recoverySalt))) {
+        return fail('UNAUTHORIZED', '恢复码不正确', 401);
+      }
+
+      const { hash, salt } = await hashPassword(password);
+      const nextRecovery = createRecoveryCode();
+      const recovery = await hashPassword(nextRecovery);
+      record.roleBindings = {
+        ...(record.roleBindings ?? {}),
+        [roleId]: {
+          ...binding,
+          hash,
+          salt,
+          recoveryHash: recovery.hash,
+          recoverySalt: recovery.salt,
+        },
+      };
+      await saveClass(deps.registry, record);
+
+      const token = await signSession(
+        {
+          classId: record.id,
+          roleId,
+          exp: sessionExpiry(),
+          sig: await codeFingerprint(record.id, roleId, record.roleCodes[roleId]),
+          mode: 'session',
+        },
+        sessionSecret(deps),
+      );
+      return json({
+        token,
+        roleId,
+        classId: record.id,
+        className: record.name,
+        term: record.term,
+        enabledRoles: record.enabledRoles,
+        storageReady: Boolean(record.storage),
+        recoveryCode: nextRecovery,
+      });
+    }
+
+    /**
+     * 匿名评价：只凭班级 id 写入，不要求登录。
+     * 服务端不落任何身份、岗位、IP 或设备信息，审计里也不记提交人。
+     */
+    if (path === '/tickets' && method === 'POST') {
+      const body = await readBody<{ classId?: string; target?: string; category?: string; content?: string }>(request);
+      const classId = String(body?.classId ?? '').trim();
+      if (!classId) return fail('BAD_REQUEST', '缺少班级标识');
+      const record = await loadClass(deps.registry, classId);
+      if (!record) return fail('NOT_FOUND', '班级不存在', 404);
+      if (!record.storage) return fail('STORAGE_REQUIRED', '班长尚未完成存储配置', 409);
+      const content = String(body?.content ?? '').trim();
+      if (content.length < 10) return fail('BAD_REQUEST', '评价内容至少 10 个字');
+      if (content.length > 1000) return fail('BAD_REQUEST', '评价内容过长');
+      const target = String(body?.target ?? '整体').trim().slice(0, 20) || '整体';
+      const category = String(body?.category ?? '其他').trim().slice(0, 20) || '其他';
+
+      // 只按班级做每小时限流：不记录来源，避免形成可追溯线索
+      const hour = new Date().toISOString().slice(0, 13);
+      const rateKey = `cc:ticket:rate:${record.id}:${hour}`;
+      const used = Number((await deps.registry.get(rateKey)) ?? 0);
+      if (used >= 20) return fail('RATE_LIMITED', '本班本小时提交已达上限，请稍后再试', 429);
+      await deps.registry.set(rateKey, String(used + 1));
+
+      const ticket = {
+        id: `tk-${randomLetters(8)}${Date.now().toString(36)}`,
+        target,
+        category,
+        content,
+        createdAt: new Date().toISOString(),
+        status: 'open',
+        escalated: target === '班长',
+      };
+      try {
+        await mutateSnapshot(record, deps, (snapshot) => {
+          const data = (snapshot.data ?? {}) as Record<string, unknown>;
+          const list = Array.isArray(data.tickets) ? data.tickets : [];
+          return { ...snapshot, data: { ...data, tickets: [ticket, ...list].slice(0, 200) } };
+        });
+      } catch (error) {
+        const message = (error as Error).message;
+        if (message === 'STORAGE_REQUIRED') return fail('STORAGE_REQUIRED', '班长尚未完成存储配置', 409);
+        if (message === 'TOO_LARGE') return fail('TOO_LARGE', '班级数据过大，暂时无法写入', 413);
+        throw error;
+      }
+      return json({ ok: true });
     }
 
     /* ---------------- 需要登录的接口 ---------------- */
@@ -315,6 +587,7 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
         term?: string;
         enabledRoles?: string[];
         rotateRole?: string;
+        unbindRole?: string;
         rotatePrefix?: boolean;
       }>(request);
       if (!body) return fail('BAD_REQUEST', '参数格式错误');
@@ -335,7 +608,19 @@ export async function handleApi(request: Request, deps: Deps): Promise<Response>
         if (!(ROLE_IDS as readonly string[]).includes(body.rotateRole)) {
           return fail('BAD_REQUEST', '岗位不存在');
         }
+        // 该岗位已绑定账号时，变更口令等于把人锁在门外：必须先注销岗位
+        if (record.roleBindings?.[body.rotateRole]) {
+          return fail('ROLE_BOUND', '该岗位已绑定账号，请先注销岗位再变更口令', 409);
+        }
         record.roleCodes[body.rotateRole] = randomLetters(5);
+      }
+      if (body.unbindRole && typeof body.unbindRole === 'string') {
+        if (!(ROLE_IDS as readonly string[]).includes(body.unbindRole)) {
+          return fail('BAD_REQUEST', '岗位不存在');
+        }
+        if (record.roleBindings) delete record.roleBindings[body.unbindRole];
+        // 注销同时换口令，避免旧口令继续可用
+        record.roleCodes[body.unbindRole] = randomLetters(5);
       }
       if (body.rotatePrefix === true) {
         let prefix = randomLetters(5);
