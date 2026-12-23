@@ -9,6 +9,7 @@ import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { defaultDueDates, WORKFLOW_PRESETS } from './workflow/presets';
 import { isOverdue, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE } from './workflow/meta';
 
@@ -118,13 +119,16 @@ export function WorkflowPage() {
         title="串联工作流"
         desc="自定义节点串联成流程，也可直接套用预设；点开任一流程可调整节点、负责人与截止时间。"
         actions={
-          canBuild ? (
-            <Button size="sm" onClick={() => setOpen(true)}>
-              <Plus size={15} /> 新建流程
-            </Button>
-          ) : (
-            <Chip tone="muted">仅班长 / 团支书可搭建</Chip>
-          )
+          <>
+            <AiAssistButton module="workflow" />
+            {canBuild ? (
+              <Button size="sm" onClick={() => setOpen(true)}>
+                <Plus size={15} /> 新建流程
+              </Button>
+            ) : (
+              <Chip tone="muted">仅班长 / 团支书可搭建</Chip>
+            )}
+          </>
         }
       />
 

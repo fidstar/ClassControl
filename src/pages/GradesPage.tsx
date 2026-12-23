@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { can, canEdit } from '@/core/permissions';
 import { rosterStudentId } from '@/core/roster';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
@@ -536,6 +537,7 @@ export function GradesPage() {
         desc="导入成绩后生成班级分布、科目均分与趋势。"
         actions={
           <>
+            <AiAssistButton module="grades" />
             {canExport && selected && (
               <Button size="sm" variant="ghost" onClick={exportCsv}>
                 <Download size={14} /> 导出 CSV

@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { ROLES, roleName } from '@/core/roles';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 
 const CATEGORIES = ['工作方式', '沟通时效', '公平性', '其他'];
 
@@ -74,9 +75,12 @@ export function TicketsPage() {
         title="匿名评价"
         desc="所有岗位与同学都可提交，仅班长可见并处理。"
         actions={
-          <Chip tone={isMonitor ? 'accent' : 'muted'}>
-            {isMonitor ? '班长 · 可处理' : `${roleName(currentRole)} · 仅可提交`}
-          </Chip>
+          <>
+            <AiAssistButton module="tickets" />
+            <Chip tone={isMonitor ? 'accent' : 'muted'}>
+              {isMonitor ? '班长 · 可处理' : `${roleName(currentRole)} · 仅可提交`}
+            </Chip>
+          </>
         }
       />
 

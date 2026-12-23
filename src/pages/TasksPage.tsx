@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/primitives';
 import { permissionOf } from '@/core/permissions';
 import { rosterName } from '@/core/roster';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
@@ -148,11 +149,14 @@ export function TasksPage() {
         title="班级任务"
         desc="指派、跟进与验收班级事务。"
         actions={
-          editable && (
-            <Button size="sm" onClick={openCreate}>
-              <Plus size={15} /> 新建任务
-            </Button>
-          )
+          <>
+            <AiAssistButton module="tasks" />
+            {editable && (
+              <Button size="sm" onClick={openCreate}>
+                <Plus size={15} /> 新建任务
+              </Button>
+            )}
+          </>
         }
       />
 

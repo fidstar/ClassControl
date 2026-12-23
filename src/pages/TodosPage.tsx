@@ -7,6 +7,7 @@ import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
 import { ROLES, roleName } from '@/core/roles';
 import { rosterName } from '@/core/roster';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import type { RoleId } from '@/types';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -103,15 +104,18 @@ export function TodosPage() {
         title="待办清单"
         desc="在月历上选一天添加待办，可设提醒并共享给其他班委。"
         actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              setDraft((prev) => ({ ...prev, date: selected }));
-              setOpen(true);
-            }}
-          >
-            <Plus size={15} /> 新建待办
-          </Button>
+          <>
+            <AiAssistButton module="todos" />
+            <Button
+              size="sm"
+              onClick={() => {
+                setDraft((prev) => ({ ...prev, date: selected }));
+                setOpen(true);
+              }}
+            >
+              <Plus size={15} /> 新建待办
+            </Button>
+          </>
         }
       />
 

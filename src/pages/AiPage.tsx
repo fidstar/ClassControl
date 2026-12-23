@@ -5,21 +5,25 @@ import { serverApi, ServerError } from '@/api/server';
 import { providerById } from '@/core/aiProviders';
 import { todayIso } from '@/core/date';
 import { canEdit } from '@/core/permissions';
-import { roleName, ROLES } from '@/core/roles';
-import { rosterName } from '@/core/roster';
-import { useAnnouncementStore } from '@/pages/announcements/store';
-import type { AnnouncementScope } from '@/pages/announcements/types';
-import { useTaskStore } from '@/pages/tasks/store';
-import type { TaskPriority } from '@/pages/tasks/types';
+import { roleName } from '@/core/roles';
 import { useAppStore } from '@/store/appStore';
-import { useDataStore } from '@/store/dataStore';
-import type { WorkflowNodeRun } from '@/store/dataStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/store/toastStore';
 import { useAiStore } from '@/store/aiStore';
 import type { AiModuleKey } from '@/store/aiStore';
-import type { RoleId } from '@/types';
+import {
+  applyAnnouncementDraft,
+  applyTaskDrafts,
+  applyTodoDrafts,
+  applyWorkflowDrafts,
+} from './ai/apply';
 import { buildModuleContext } from './ai/context';
+import {
+  extractAnnouncement,
+  extractTasks,
+  extractTodos,
+  extractWorkflowNodes,
+} from './ai/drafts';
 import { ModelSettings } from './ai/ModelSettings';
 import { composeSystemPrompt, defaultPrompt } from './ai/prompts';
 
@@ -36,137 +40,8 @@ const MODULES: { key: AiModuleKey; label: string }[] = [
   { key: 'insights', label: '洞察' },
 ];
 
-interface TodoDraft {
-  title: string;
-  note?: string;
-  date?: string;
-}
-
-interface TaskDraft {
-  title: string;
-  description: string;
-  dueAt: string;
-  priority: TaskPriority;
-}
-
-interface AnnouncementDraft {
-  title: string;
-  content: string;
-  scope: AnnouncementScope;
-  needReceipt: boolean;
-}
-
-/** 优先取 ```json 代码块；没有代码块时退化为首尾括号之间的内容 */
-function sliceJson(text: string, open: '[' | '{'): string | null {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const source = fenced ? fenced[1] : text;
-  const start = source.indexOf(open);
-  const end = open === '[' ? source.lastIndexOf(']') : source.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  return source.slice(start, end + 1);
-}
-
-function isoDate(value: unknown, fallback: string): string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback;
-}
-
-function extractTodos(text: string): TodoDraft[] | null {
-  const raw = sliceJson(text, '[');
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return null;
-    const list = parsed
-      .map((item) => item as Record<string, unknown>)
-      .filter((item) => typeof item.title === 'string' && String(item.title).trim())
-      .map((item) => ({
-        title: String(item.title).trim().slice(0, 60),
-        note: typeof item.note === 'string' ? item.note.trim().slice(0, 160) : undefined,
-        date: typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : undefined,
-      }));
-    return list.length ? list : null;
-  } catch {
-    return null;
-  }
-}
-
-function extractTasks(text: string, today: string): TaskDraft[] | null {
-  const raw = sliceJson(text, '[');
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return null;
-    const list = parsed
-      .map((item) => item as Record<string, unknown>)
-      .filter((item) => typeof item.title === 'string' && String(item.title).trim())
-      .map((item) => ({
-        title: String(item.title).trim().slice(0, 60),
-        description: typeof item.description === 'string' ? item.description.trim().slice(0, 300) : '',
-        dueAt: isoDate(item.dueAt, today),
-        priority: (['high', 'medium', 'low'].includes(String(item.priority))
-          ? String(item.priority)
-          : 'medium') as TaskPriority,
-      }));
-    return list.length ? list : null;
-  } catch {
-    return null;
-  }
-}
-
-function extractAnnouncement(text: string): AnnouncementDraft | null {
-  const raw = sliceJson(text, '{');
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const title = typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 60) : '';
-    const content = typeof parsed.content === 'string' ? parsed.content.trim().slice(0, 4000) : '';
-    if (!title || !content) return null;
-    const scope = ['class', 'dorm', 'role', 'person'].includes(String(parsed.scope))
-      ? (String(parsed.scope) as AnnouncementScope)
-      : 'class';
-    return { title, content, scope, needReceipt: parsed.needReceipt === true };
-  } catch {
-    return null;
-  }
-}
-
-interface WorkflowNodeDraft {
-  title: string;
-  ownerRole: RoleId;
-  dueAt: string;
-}
-
-const ROLE_ID_SET = new Set<string>(ROLES.map((role) => role.id));
-
-/** 从模型输出里取出流程节点；负责人不在岗位表里时退回当前岗位 */
-function extractWorkflowNodes(text: string, fallbackRole: RoleId, fallbackDate: string): WorkflowNodeDraft[] | null {
-  const raw = sliceJson(text, '[');
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return null;
-    const list = parsed
-      .map((item) => item as Record<string, unknown>)
-      .filter((item) => typeof item.title === 'string' && String(item.title).trim())
-      .map((item) => ({
-        title: String(item.title).trim().slice(0, 40),
-        ownerRole: ROLE_ID_SET.has(String(item.ownerRole)) ? (String(item.ownerRole) as RoleId) : fallbackRole,
-        dueAt: isoDate(item.dueAt, fallbackDate),
-      }));
-    return list.length >= 2 ? list : null;
-  } catch {
-    return null;
-  }
-}
-
 export function AiPage() {
   const currentRole = useAppStore((s) => s.currentRole);
-  const autoApprove = useAppStore((s) => s.workflowAutoApprove);
-  const pushAudit = useAppStore((s) => s.pushAudit);
-  const addTodo = useDataStore((s) => s.addTodo);
-  const addWorkflow = useDataStore((s) => s.addWorkflow);
-  const addTask = useTaskStore((s) => s.addTask);
-  const addAnnouncement = useAnnouncementStore((s) => s.addAnnouncement);
   const token = useSessionStore((s) => s.token);
   const toast = useToastStore((s) => s.push);
 
@@ -234,88 +109,25 @@ export function AiPage() {
 
   const applyTodos = () => {
     if (!todoDrafts) return;
-    const day = todayIso();
-    todoDrafts.forEach((draft) => {
-      addTodo({
-        title: draft.title,
-        note: draft.note,
-        date: draft.date ?? day,
-        ownerName: rosterName(currentRole),
-        ownerRole: currentRole,
-        sharedWith: [],
-        done: false,
-      });
-    });
-    toast(`已写入 ${todoDrafts.length} 条待办`, { tone: 'ok' });
+    const count = applyTodoDrafts(todoDrafts, currentRole);
+    toast(`已写入 ${count} 条待办`, { tone: 'ok' });
   };
 
   const applyTasks = () => {
     if (!taskDrafts) return;
-    const creator = rosterName(currentRole);
-    const acceptor = rosterName('monitor');
-    taskDrafts.forEach((draft) => {
-      addTask({
-        title: draft.title,
-        description: draft.description,
-        owners: [creator],
-        collaborators: [],
-        acceptor,
-        dueAt: draft.dueAt,
-        priority: draft.priority,
-        attachments: [],
-        createdBy: currentRole,
-        createdByName: creator,
-      });
-    });
-    toast(`已派发 ${taskDrafts.length} 条任务`, { tone: 'ok', desc: '可在任务中心调整负责人与验收人' });
+    const count = applyTaskDrafts(taskDrafts, currentRole);
+    toast(`已派发 ${count} 条任务`, { tone: 'ok', desc: '可在任务中心调整负责人与验收人' });
   };
 
   const applyAnnouncement = () => {
     if (!announcementDraft) return;
-    const author = rosterName(currentRole);
-    addAnnouncement({
-      title: announcementDraft.title,
-      content: announcementDraft.content,
-      authorRole: currentRole,
-      authorName: author,
-      scope: announcementDraft.scope,
-      scopeTarget: '',
-      pinned: false,
-      needReceipt: announcementDraft.needReceipt,
-      attachments: [],
-      publishAt: new Date().toISOString(),
-    });
+    applyAnnouncementDraft(announcementDraft, currentRole);
     toast('公告草稿已保存', { tone: 'ok', desc: '可在公告页继续编辑后发布' });
   };
 
   const applyWorkflow = () => {
     if (!workflowDrafts) return;
-    const status: 'running' | 'pending_review' =
-      currentRole === 'monitor' || (currentRole === 'secretary' && autoApprove) ? 'running' : 'pending_review';
-    const name = `AI 生成流程 · ${new Date().toLocaleDateString('zh-CN')}`;
-    const nodes: WorkflowNodeRun[] = workflowDrafts.map((draft, index) => ({
-      id: `n${index + 1}`,
-      title: draft.title,
-      ownerRole: draft.ownerRole,
-      status: index === 0 ? 'doing' : 'pending',
-      days: 0,
-      dueAt: draft.dueAt,
-    }));
-    addWorkflow({
-      title: name,
-      template: 'AI 生成',
-      createdBy: currentRole,
-      createdByName: rosterName(currentRole),
-      status,
-      nodes,
-    });
-    pushAudit({
-      actor: rosterName(currentRole),
-      action: status === 'running' ? 'AI 创建并启动工作流' : 'AI 创建工作流并提交审核',
-      target: name,
-      scope: '工作流',
-      result: 'ok',
-    });
+    const status = applyWorkflowDrafts(workflowDrafts, currentRole);
     toast(status === 'running' ? '流程已创建并启动' : '已创建，等待班长审核', {
       tone: status === 'running' ? 'ok' : 'warn',
       desc: '可在工作流页继续拖拽调整节点',

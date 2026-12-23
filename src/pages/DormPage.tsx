@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { canEdit } from '@/core/permissions';
+import { AiAssistButton } from '@/pages/ai/AiDrawer';
 import { useAppStore } from '@/store/appStore';
 import { useDataStore } from '@/store/dataStore';
 import { useToastStore } from '@/store/toastStore';
@@ -176,7 +177,12 @@ export function DormPage() {
         eyebrow="SECTION 05 · 宿舍"
         title="宿舍与卫生"
         desc="生活委员上传 Excel 登记表与公示文档，系统自动生成趋势。"
-        actions={<Chip tone={editable ? 'ok' : 'muted'}>{editable ? '可编辑' : '只读'}</Chip>}
+        actions={
+          <>
+            <AiAssistButton module="dorm" />
+            <Chip tone={editable ? 'ok' : 'muted'}>{editable ? '可编辑' : '只读'}</Chip>
+          </>
+        }
       />
 
       {editable && (
