@@ -49,6 +49,42 @@ function defaultConfigs(): Record<string, ProviderConfig> {
   );
 }
 
+/** 旧版内置的默认地址，仅用于迁移时替换 */
+const LEGACY_BASE: Record<string, string[]> = {
+  deepseek: ['https://api.deepseek.com/v1'],
+  minimax: ['https://api.minimax.chat/v1'],
+  opencode: ['https://api.opencode.ai/v1'],
+};
+
+/** 已退役或过时的模型名，迁移时换成当前默认模型 */
+const LEGACY_MODELS = new Set([
+  'gpt-4.1',
+  'gpt-4.1-mini',
+  'o3',
+  'o4-mini',
+  'gpt-5-codex',
+  'claude-sonnet-4-5',
+  'claude-opus-4-1',
+  'claude-haiku-4-5',
+  'deepseek-chat',
+  'deepseek-reasoner',
+  'kimi-k2-0711-preview',
+  'moonshot-v1-32k',
+  'mimo-7b-rl',
+  'MiniMax-M1',
+  'abab6.5s-chat',
+  'glm-4.5',
+  'glm-4-plus',
+  'glm-4-flash',
+  'qwen3-max',
+  'qwen-plus',
+  'qwen-max',
+  'grok-4',
+  'grok-3',
+  'gemini-2.5-pro',
+  'gemini-2.5-flash',
+]);
+
 export const useAiStore = create<AiState>()(
   persist(
     (set) => ({
@@ -90,8 +126,28 @@ export const useAiStore = create<AiState>()(
     }),
     {
       name: 'classcontrol.ai.v1',
-      version: 1,
-      migrate: (state) => state as never,
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = persisted as { configs?: Record<string, ProviderConfig> } & Record<string, unknown>;
+        if (version >= 2 || !state?.configs) return state as never;
+        // 2026-12 官方接口调整：把旧的默认地址与已退役模型换成新的，用户自填的保持不变
+        const configs: Record<string, ProviderConfig> = { ...state.configs };
+        AI_PROVIDERS.forEach((provider) => {
+          const def = providerById(provider.id);
+          const current = configs[provider.id];
+          if (!current) {
+            configs[provider.id] = { baseUrl: def.baseUrl, model: def.models[0] ?? '', apiKey: '' };
+            return;
+          }
+          const legacyBase = LEGACY_BASE[provider.id] ?? [];
+          configs[provider.id] = {
+            ...current,
+            baseUrl: legacyBase.includes(current.baseUrl) ? def.baseUrl : current.baseUrl,
+            model: LEGACY_MODELS.has(current.model) || !current.model ? (def.models[0] ?? '') : current.model,
+          };
+        });
+        return { ...state, configs } as never;
+      },
     },
   ),
 );

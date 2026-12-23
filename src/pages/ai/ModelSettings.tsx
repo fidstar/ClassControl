@@ -17,6 +17,9 @@ function protocolOf(provider: string): string {
   return 'Chat Completions（/chat/completions）';
 }
 
+/** 「自定义模型」在下拉里的占位值，避免出现第二个模型输入框 */
+const CUSTOM_MODEL = '__custom__';
+
 export function ModelSettings() {
   const provider = useAiStore((s) => s.provider);
   const configs = useAiStore((s) => s.configs);
@@ -31,9 +34,12 @@ export function ModelSettings() {
 
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** 哪个厂商处于「自定义模型」输入状态 */
+  const [customFor, setCustomFor] = useState<string | null>(null);
 
   const def = providerById(provider);
   const config = configs[provider] ?? { baseUrl: def.baseUrl, model: def.models[0] ?? '', apiKey: '' };
+  const customMode = customFor === provider;
 
   const test = async () => {
     if (!config.apiKey || !config.model) {
@@ -171,23 +177,32 @@ export function ModelSettings() {
             <div className="block">
               <span className="mb-1.5 block text-footnote text-muted">模型</span>
               <Select
-                value={def.models.includes(config.model) ? config.model : ''}
+                value={customMode ? CUSTOM_MODEL : def.models.includes(config.model) ? config.model : CUSTOM_MODEL}
                 options={[
                   ...def.models.map((model) => ({ value: model, label: model })),
-                  ...(config.model && !def.models.includes(config.model)
-                    ? [{ value: config.model, label: `${config.model}（自定义）` }]
-                    : []),
+                  { value: CUSTOM_MODEL, label: '自定义模型…' },
                 ]}
-                onChange={(model) => updateConfig(provider, { model })}
-                placeholder="选择内置模型"
+                onChange={(value) => {
+                  if (value === CUSTOM_MODEL) {
+                    setCustomFor(provider);
+                    if (def.models.includes(config.model)) updateConfig(provider, { model: '' });
+                  } else {
+                    setCustomFor(null);
+                    updateConfig(provider, { model: value });
+                  }
+                }}
+                placeholder="选择模型"
                 ariaLabel="选择模型"
               />
-              <input
-                value={config.model}
-                onChange={(event) => updateConfig(provider, { model: event.target.value })}
-                placeholder="也可直接填写模型 ID"
-                className="mt-2 h-[38px] w-full rounded-field border border-line bg-surface2 px-3 font-mono text-tiny text-ink outline-none focus:border-accent focus:bg-surface"
-              />
+              {(customMode || !def.models.includes(config.model)) && (
+                <input
+                  value={config.model}
+                  onChange={(event) => updateConfig(provider, { model: event.target.value })}
+                  placeholder="填写模型 ID"
+                  className="mt-2 h-[38px] w-full rounded-field border border-line bg-surface2 px-3 font-mono text-tiny text-ink outline-none focus:border-accent focus:bg-surface"
+                />
+              )}
+              {def.note && <p className="mt-2 text-tiny leading-relaxed text-faint">{def.note}</p>}
             </div>
 
             <div className="block">
